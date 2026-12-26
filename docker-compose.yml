@@ -1,0 +1,24 @@
+services:
+  tilewright:
+    build: .
+    restart: unless-stopped
+    ports: ["7443:7443", "7080:7080"]
+    environment:
+      TILEWRIGHT_HOSTS: ${TILEWRIGHT_HOSTS:?Put this machine's IP address in .env}
+      TILEWRIGHT_DOCKER_API: http://docker-readonly:2375
+    volumes: ["./data:/data"]
+    networks: [default, docker]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # The only thing that touches the Docker socket. It answers "list containers" and refuses everything else.
+  docker-readonly:
+    image: tecnativa/docker-socket-proxy:latest
+    restart: unless-stopped
+    environment: { CONTAINERS: 1, POST: 0 }
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock:ro"]
+    networks: [docker]
+
+networks:
+  docker: { internal: true }

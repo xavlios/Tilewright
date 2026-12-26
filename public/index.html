@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tilewright</title>
+<link rel="icon" href="/assets/logo.svg">
+<link rel="stylesheet" href="/vendor/gridstack.css"><link rel="stylesheet" href="/assets/app.css">
+<script src="/vendor/gridstack-all.js" defer></script>
+<script type="module" src="/assets/main.js"></script>
+</head>
+<body>
+<header id="top">
+  <strong id="title"></strong>
+  <nav id="tabs" aria-label="Boards"></nav>
+  <div id="find">
+    <input id="q" type="search" placeholder="Find an app or search the web" aria-label="Find an app or search the web" autocomplete="off" spellcheck="false">
+    <ul id="hits" hidden></ul>
+  </div>
+  <button id="undo" class="edit-only" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" class="edit-only" title="Redo (Ctrl+Shift+Z)">Redo</button>
+  <button id="edit" class="primary" aria-pressed="false">Edit</button>
+</header>
+<p id="banner" class="error" role="alert" hidden></p>
+<main><div class="grid-stack"></div><p id="empty" hidden></p></main>
+<aside id="panel" aria-label="Edit" hidden></aside>
+<div id="toast" role="status" hidden></div>
+</body>
+</html>

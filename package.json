@@ -1,0 +1,22 @@
+{
+  "name": "tilewright",
+  "version": "1.0.0",
+  "description": "A self-hosted home dashboard where every tile can be restyled by clicking it",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "reset-password": "node --env-file-if-exists=.env server/index.js reset-password",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "gridstack": "^14.1.1",
+    "helmet": "^9.0.0",
+    "yaml": "^2.9.1"
+  }
+}

@@ -1,0 +1,33 @@
+# Security report, version 1.0.0
+
+Checked 26 December 2026. "Test" means an automated test in `test/tilewright.test.js` covers it.
+
+| Item | State |
+|---|---|
+| Authentication | One owner password. Everything except the login page and its static files needs a session. Test |
+| API keys hidden | Kept on the server, never in the YAML or any response, bound to the address they were saved for. Not encrypted on disk. Test |
+| Database locked down | No database. Data files are written with owner-only permissions. Test |
+| HTTPS | Built in; plain HTTP only redirects. Test for proxy mode, browser check for built-in mode |
+| Password hashing | scrypt, N=2^17, random salt, one at a time. Test |
+| Server-side validation | Every config save and hand edit goes through one strict schema. Test |
+| XSS | No innerHTML anywhere; strict Content Security Policy without unsafe-inline; link addresses must be http or https. Test |
+| Logging | Failed logins, bad codes, rate limits, blocked cross-site requests, refused uploads: `data/security.log`. Test |
+| Admin locked down | The owner is the only role; first-run setup needs a code from the server log. Test |
+| Parameterized queries | Not applicable, no database |
+| Environment variables | Ports, proxy IP, host names and Docker address are checked at start |
+| Rate limiting | 10 failed logins per 15 minutes; 1,500 requests per minute overall. Test |
+| CORS | No cross-origin access is granted. Test |
+| Security headers | Helmet defaults plus the policy above. HSTS is optional because it would affect every port on the same host name. Test |
+| Session cookies | `__Host-` prefix, Secure, HttpOnly, SameSite=Strict, 14 days, stored hashed. Test |
+| CSRF | Required custom header, Origin check and SameSite. Test |
+| Password reset | Command on the server prints a single-use code that lasts 15 minutes and signs out all devices. Test |
+| Uploads | PNG, JPG and WebP only, checked by content, 8 MB each, 200 files. Test |
+| Prices verified on server | Not applicable |
+| Debug off in production | Errors show a plain message; stack traces go only to the server log |
+| Dependencies | `npm audit` found 0 vulnerabilities; all five packages in use and on their latest version |
+| Exposed files | Requests for config, keys, `.env` and path traversal are refused. Test |
+| Leaked secrets | None in the repository. `data/` and `.env` are ignored by git |
+
+**Accepted risks:** `data/secrets.json` is readable to anyone with root on the machine or a copy of its backups.
+A signed-in owner can point tiles at any address on the network, which is the purpose; link-local and metadata addresses are refused.
+The review was done by the same author as the code, not an independent party.
