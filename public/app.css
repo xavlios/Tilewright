@@ -81,6 +81,19 @@ main { padding: 4px 14px 40px; isolation: isolate; }
 .search { margin: auto 0; width: 100%; }
 .search input { width: 100%; padding: 9px 13px; border-radius: 9px; border: 1px solid color-mix(in srgb, var(--text) 20%, transparent); background: color-mix(in srgb, var(--bg) 55%, transparent); }
 
+.now { display: flex; align-items: center; justify-content: var(--justify); gap: 12px; margin: auto 0; text-align: left; }
+.now svg { width: 3.8em; height: 3.8em; flex: none; } .now > b { font-size: 2.6em; line-height: 1; font-weight: 650; letter-spacing: -.03em; } .now span { display: block; }
+.days { display: flex; justify-content: space-around; gap: 6px; text-align: center; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--text) 12%, transparent); }
+.days > div { white-space: nowrap; } .days svg { display: block; width: 2.1em; height: 2.1em; margin: 2px auto; }
+@container (max-height: 175px) { .days { display: none; } }
+@container (max-width: 260px) { .now .extra { display: none; } .days > div:nth-child(n+4) { display: none; } }
+.num { font-variant-numeric: lining-nums; text-align: right; } .change { min-width: 5.2em; } .rise { color: color-mix(in srgb, var(--up) 72%, var(--text)); } .fall { color: color-mix(in srgb, var(--down) 72%, var(--text)); }
+.agenda h3 { font-size: .95em; font-weight: 650; margin: 10px 0 2px; } .agenda h3:first-child { margin-top: 0; }
+.agenda li { flex-wrap: nowrap; border: 0; padding: 3px 0 3px 10px; margin: 3px 0; box-shadow: inset 3px 0 var(--c); } .agenda .time { flex: none; min-width: 5em; opacity: .8; font-size: .92em; }
+.month { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: auto; grid-auto-rows: 1fr; text-align: center; }
+.day { min-height: 0; overflow: hidden; border-radius: 6px; padding-top: 2px; } .day.today span { display: inline-block; min-width: 1.75em; border-radius: 1em; background: var(--accent); color: var(--tile); font-weight: 700; }
+.day div { display: flex; justify-content: center; gap: 3px; margin-top: 2px; } .day i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
+
 .editing main { padding-right: 354px; }
 .editing .grid-stack-item { cursor: grab; }
 .editing .grid-stack-item > .grid-stack-item-content { outline: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); outline-offset: -1px; }

@@ -1,8 +1,9 @@
 import os from 'node:os';
 import fs from 'node:fs';
-import { request, getJson } from './request.js';
+import { request, getJson, getText } from './request.js';
+import { parseCalendar } from './calendar.js';
 import { fail } from './config.js';
-import { optionsOf, isHttpUrl } from '../shared/schema.js';
+import { optionsOf, isHttpUrl, WIDGETS } from '../shared/schema.js';
 
 const need = (v, what) => { if (!v) throw fail(400, `Add ${what} in the tile settings`); return v; };
 const join = (base, p) => base.replace(/\/+$/, '') + p;
@@ -109,19 +110,78 @@ async function api(o, key) {
   }) };
 }
 
-const FETCHERS = { app, media, docker, system, api };
+const places = new Map();
+async function weather(o, key, { services }) {
+  const name = need(o.place.trim(), 'a place');
+  let at = places.get(name.toLowerCase());
+  if (!at) {
+    const r = await getJson(`${services.geocoding ?? 'https://geocoding-api.open-meteo.com'}/v1/search?count=1&name=${encodeURIComponent(name)}`);
+    at = r.results?.[0];
+    if (!at) throw fail(404, 'That place was not found. Try the city and state or country, like Boston, Massachusetts');
+    if (places.size > 200) places.clear();
+    places.set(name.toLowerCase(), at);
+  }
+  const us = o.units === 'us';
+  const q = new URLSearchParams({ latitude: at.latitude, longitude: at.longitude, timezone: 'auto', forecast_days: String(o.days + 1),
+    current: 'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m', daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
+    temperature_unit: us ? 'fahrenheit' : 'celsius', wind_speed_unit: us ? 'mph' : 'kmh' });
+  const { current: c, daily: d } = await getJson(`${services.weather ?? 'https://api.open-meteo.com'}/v1/forecast?${q}`);
+  if (!c || !d) throw fail(502, 'The weather service sent no forecast');
+  const day = i => ({ date: d.time[i], code: d.weather_code[i], high: Math.round(d.temperature_2m_max[i]), low: Math.round(d.temperature_2m_min[i]), rain: d.precipitation_probability_max[i] ?? null });
+  return { place: [at.name, at.admin1 ?? at.country].filter(Boolean).join(', '), wind: `${Math.round(c.wind_speed_10m)} ${us ? 'mph' : 'km/h'}`,
+    now: { temp: Math.round(c.temperature_2m), feels: Math.round(c.apparent_temperature), code: c.weather_code, day: c.is_day === 1 }, days: d.time.map((_, i) => day(i)) };
+}
+
+async function stocks(o, key, { services }) {
+  const symbols = [...new Set(o.symbols.toUpperCase().split(/[\s,]+/).filter(Boolean))];
+  need(symbols.length, 'at least one symbol'); need(key, 'a free Finnhub API key');
+  if (symbols.length > 20 || symbols.some(s => !/^[A-Z0-9.:^_-]{1,30}$/.test(s))) throw fail(400, 'Use up to 20 symbols like AAPL, separated by commas');
+  return { quotes: await Promise.all(symbols.map(async symbol => {
+    const r = await request(`${services.finnhub ?? 'https://finnhub.io'}/api/v1/quote?symbol=${encodeURIComponent(symbol)}`, { headers: { 'x-finnhub-token': key } });
+    if (r.status === 401) throw fail(502, 'Finnhub refused the key');
+    if (r.status === 429) throw fail(502, 'Finnhub allows 60 lookups a minute. Use fewer symbols');
+    if (r.status === 403) return { symbol, note: 'Not in your plan' };
+    let q; try { q = JSON.parse(r.body); } catch { /* reported below */ }
+    if (r.status !== 200 || !q) throw fail(502, `Finnhub answered with an error (${r.status})`);
+    return q.c ? { symbol, price: q.c, change: q.d ?? 0, percent: q.dp ?? 0 } : { symbol, note: 'Not found' }; // unknown symbols come back as zeros
+  })) };
+}
+
+// shortcut: feeds are parsed on the main thread, move to a worker if calendars over 10 MB are needed
+async function calendar(o, key, { secrets }, id) {
+  const now = new Date(), from = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 8 * 86400_000, to = now.getTime() + 45 * 86400_000;
+  const feeds = o.calendars.filter(c => c.id).map(c => ({ ...c, link: secrets.link(`${id}.${c.id}`) }));
+  if (!feeds.length && o.view === 'agenda') throw fail(400, 'Add a calendar in the tile settings');
+  const events = [], problems = [];
+  await Promise.all(feeds.map(async c => {
+    const label = c.name || 'A calendar';
+    if (!c.link) return problems.push(`${label} needs its link`);
+    let text;
+    try { text = await getText(c.link, { max: 10_000_000, timeout: 15_000 }); } catch (e) { return problems.push(`${label}: ${e.message}`); }
+    try { const p = parseCalendar(text, from, to); for (const e of p.events) events.push({ ...e, color: c.color ?? '#6fc3b2', calendar: c.name || p.name }); }
+    catch { problems.push(`${label}: that link is not an iCal calendar`); }
+  }));
+  events.sort((a, b) => a.at - b.at || a.title.localeCompare(b.title));
+  return { events: events.slice(0, 1000).map(({ at, ...e }) => e), problems };
+}
+
+const FETCHERS = { app, media, docker, system, api, weather, stocks, calendar };
 const cache = new Map();
 
 export async function tileData(tile, ctx) {
   const run = FETCHERS[tile.type];
   if (!run) throw fail(404, 'This tile has no live data');
   const o = optionsOf(tile);
-  const key = o.url ? ctx.secrets.get(tile.id, o.url) : '';
+  const address = WIDGETS[tile.type].host ?? o.url;
+  const key = address ? ctx.secrets.get(tile.id, address) : tile.type === 'calendar' ? o.calendars.map(c => ctx.secrets.link(`${tile.id}.${c.id}`)).join() : '';
   const sig = JSON.stringify([tile.type, o, key, ctx.dockerApi]);
   const hit = cache.get(tile.id);
-  if (hit && hit.sig === sig && Date.now() - hit.at < 4000) return hit.promise; // several open screens share one request
-  const promise = run(o, key, ctx);
+  if (hit && hit.sig === sig && Date.now() - hit.at < hit.keep) return hit.promise; // several open screens share one request
+  const promise = run(o, key, ctx, tile.id);
   if (cache.size > 500) cache.clear();
-  cache.set(tile.id, { sig, at: Date.now(), promise });
+  // Outside services are asked once per refresh however many screens are open; failures are retried soon.
+  const entry = { sig, at: Date.now(), promise, keep: Math.max(4000, WIDGETS[tile.type].refresh >= 60 ? WIDGETS[tile.type].refresh * 1000 - 2000 : 0) };
+  promise.catch(() => { entry.keep = 4000; });
+  cache.set(tile.id, entry);
   return promise;
 }

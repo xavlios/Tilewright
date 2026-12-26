@@ -18,7 +18,7 @@ async function uploadImage() {
 }
 
 // One control per schema type. set(value) applies live; set(undefined) removes the override.
-function field(key, f, value, set, { overridden } = {}) {
+function field(key, f, value, set, { overridden, tile } = {}) {
   const id = `f${++uid}`, reset = overridden && button('Reset', () => set(undefined, true), 'link');
   const row = (control, extra) => h('div', { class: `field ${f.type}` }, h('label', { for: id }, f.label), reset, control, f.hint && h('p', { class: 'hint' }, f.hint), extra);
   switch (f.type) {
@@ -36,7 +36,7 @@ function field(key, f, value, set, { overridden } = {}) {
     case 'image': return h('div', { class: 'field image' }, h('span', { class: 'label' }, f.label),
       h('div', { class: 'buttons' }, button(value ? 'Replace' : 'Upload', async () => { const v = await uploadImage(); if (v) set(v, true); }), value && button('Remove', () => set(undefined, true))));
     case 'icon': return iconField(id, f, value, set);
-    case 'list': return listField(f, value, set);
+    case 'list': return listField(f, value, set, tile);
     case 'url': {
       const err = h('p', { class: 'hint error' });
       return row(h('input', { id, type: 'url', value, maxlength: 2000, placeholder: 'http://', spellcheck: 'false', oninput: e => {
@@ -60,21 +60,22 @@ function iconField(id, f, value, set) {
     grid, h('div', { class: 'buttons' }, button('Upload', async () => { const v = await uploadImage(); if (v) set(v, true); }), value && button('Remove', () => set(undefined, true))));
 }
 
-function listField(f, value, set) {
+const COLORS = ['#6fc3b2', '#f2c14e', '#8ab4f8', '#ff9fb2', '#c5d86d'];
+function listField(f, value, set, tile) {
   const items = clone(value);
-  const row = (item, i) => h('fieldset', {}, Object.entries(f.item).map(([k, d]) => field(k, d, item[k] ?? d.default, v => { if (v === undefined) delete item[k]; else item[k] = v; set(clone(items)); })),
+  const row = (item, i) => h('fieldset', {}, Object.entries(f.item).filter(([, d]) => d.type !== 'id').map(([k, d]) => d.type === 'secret' ? secretField(tile, d, item.id) : field(k, d, item[k] ?? d.default, v => { if (v === undefined) delete item[k]; else item[k] = v; set(clone(items)); })),
     h('div', { class: 'buttons' }, i > 0 && button('Move up', () => { items.splice(i - 1, 0, ...items.splice(i, 1)); set(items, true); }), button('Remove', () => { items.splice(i, 1); set(items, true); })));
-  return h('div', { class: 'field list-field' }, h('span', { class: 'label' }, f.label), items.map(row), items.length < f.max && button('Add', () => { items.push({}); set(items, true); }));
+  return h('div', { class: 'field list-field' }, h('span', { class: 'label' }, f.label), items.map(row), items.length < f.max && button('Add', () => { items.push(f.item.id ? { id: Math.random().toString(36).slice(2, 10).padEnd(8, '0'), color: COLORS[items.length % COLORS.length] } : {}); set(items, true); }));
 }
 
-function secretField(t, f) {
-  const id = `f${++uid}`, saved = S.keys.includes(t.id);
+function secretField(t, f, item) {
+  const id = `f${++uid}`, saved = S.keys.includes(item ? `${t.id}.${item}` : t.id), what = item ? 'link' : 'key', What = item ? 'Link' : 'Key';
   const send = async value => {
-    try { await flush(); S.keys = (await api('PUT', `/api/secret/${t.id}`, { value })).keys; refresh(t.id); toast(value ? 'Key saved' : 'Key removed'); drawPanel($('#panel')); } catch (e) { toast(e.message); }
+    try { await flush(); S.keys = (await api('PUT', `/api/secret/${t.id}${item ? `/${item}` : ''}`, { value })).keys; refresh(t.id); toast(`${What} ${value ? 'saved' : 'removed'}`); drawPanel($('#panel')); } catch (e) { toast(e.message); }
   };
   const input = h('input', { id, type: 'password', autocomplete: 'off', placeholder: saved ? 'Saved. Type to replace' : '' });
   return h('form', { class: 'field', onsubmit: e => { e.preventDefault(); if (input.value.trim()) send(input.value.trim()); } }, h('label', { for: id }, f.label), input, h('p', { class: 'hint' }, f.hint),
-    h('div', { class: 'buttons' }, h('button', {}, 'Save key'), saved && button('Remove key', () => send(''))));
+    h('div', { class: 'buttons' }, h('button', {}, `Save ${what}`), saved && button(`Remove ${what}`, () => send(''))));
 }
 
 function setter(id, group) {
@@ -87,7 +88,7 @@ function setter(id, group) {
 }
 
 // Hide options that do not apply to the current choice.
-const hidden = (t, o, k) => (t.type === 'system' && o.source === 'local' && k !== 'source') || (t.type === 'app' && k === 'ping' && !o.status);
+const hidden = (t, o, k) => (t.type === 'system' && o.source === 'local' && k !== 'source') || (t.type === 'app' && k === 'ping' && !o.status) || (t.type === 'calendar' && k === 'days' && o.view === 'month');
 
 function tilePanel(t) {
   const def = WIDGETS[t.type], o = optionsOf(t), setOpt = setter(t.id, 'options'), setLook = setter(t.id, 'style'), look = { ...boardStyle(board()), ...tileLook(t.style) };
@@ -99,7 +100,7 @@ function tilePanel(t) {
   return [
     h('div', { class: 'panel-head' }, h('h2', {}, def.name), button('Back', () => select(''))),
     field('title', { type: 'text', label: t.type === 'app' ? 'Name' : 'Heading' }, t.title ?? '', v => change(`${t.id}-title`, () => { const x = tileOf(t.id); if (v) x.title = v.slice(0, 80); else delete x.title; }, { panel: false })),
-    Object.entries(def.options).filter(([k]) => !hidden(t, o, k)).map(([k, f]) => f.type === 'secret' ? secretField(t, f) : field(k, f, o[k], (v, r) => setOpt(k, v, r || f.type === 'select' || (t.type === 'app' && k === 'status')))),
+    Object.entries(def.options).filter(([k]) => !hidden(t, o, k)).map(([k, f]) => f.type === 'secret' ? secretField(t, f) : field(k, f, o[k], (v, r) => setOpt(k, v, r || f.type === 'select' || (t.type === 'app' && k === 'status')), { tile: t })),
     h('h3', {}, 'Look'),
     Object.entries(TILE_STYLE).map(([k, f]) => field(k, f, look[k], (v, r) => setLook(k, v, r), { overridden: t.style?.[k] !== undefined })),
     h('div', { class: 'buttons' }, t.style && button('Use this look on every tile', useEverywhere), t.style && button('Clear this look', () => change('clear', () => { delete tileOf(t.id).style; }))),

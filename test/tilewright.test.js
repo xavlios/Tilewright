@@ -10,6 +10,7 @@ import { validate } from '../shared/schema.js';
 import { ConfigStore } from '../server/config.js';
 import { request } from '../server/request.js';
 import { selfSigned } from '../server/cert.js';
+import { parseCalendar } from '../server/calendar.js';
 import { pluck } from '../server/widgets.js';
 import { createApp } from '../server/app.js';
 
@@ -206,4 +207,59 @@ test('the built-in certificate is valid for its names and addresses', async () =
 test('the starter board only shows Docker when it is connected', () => {
   const types = d => new ConfigStore(tmp(), d).read().config.boards[0].tiles.map(t => t.type);
   assert.ok(types(true).includes('docker')); assert.ok(!types(false).includes('docker'));
+});
+
+const ics = (...ev) => ['BEGIN:VCALENDAR', 'VERSION:2.0', 'X-WR-CALNAME:Work', ...ev.flatMap(e => ['BEGIN:VEVENT', ...e, 'END:VEVENT']), 'END:VCALENDAR'].join('\r\n');
+const range = (a, b) => [Date.parse(a), Date.parse(b)];
+
+test('calendars: repeats, edits, cancellations, time zones and all-day events', () => {
+  const text = ics(
+    ['UID:r', 'SUMMARY:Standup', 'DTSTART;TZID=America/New_York:20261026T090000', 'DTEND;TZID=America/New_York:20261026T091500', 'RRULE:FREQ=WEEKLY', 'EXDATE;TZID=America/New_York:20261109T090000'],
+    ['UID:r', 'SUMMARY:Standup moved', 'RECURRENCE-ID;TZID=America/New_York:20261116T090000', 'DTSTART;TZID=America/New_York:20261117T100000', 'DTEND;TZID=America/New_York:20261117T101500'],
+    ['UID:a', 'SUMMARY:Trip', 'DTSTART;VALUE=DATE:20261110', 'DTEND;VALUE=DATE:20261113'],
+    ['UID:c', 'SUMMARY:Gone', 'STATUS:CANCELLED', 'DTSTART:20261110T100000Z'], ['UID:u', 'DTSTART:20261111T100000Z', 'DTEND:20261111T110000Z'], ['UID:old', 'SUMMARY:Old', 'DTSTART:20200101T100000Z']);
+  const { name, events } = parseCalendar(text, ...range('2026-10-25', '2026-11-20'));
+  assert.equal(name, 'Work');
+  assert.deepEqual(events.filter(e => /Standup/.test(e.title)).map(e => [e.title, e.start]).sort((a, b) => (a[1] < b[1] ? -1 : 1)), [['Standup', '2026-10-26T13:00:00.000Z'], ['Standup', '2026-11-02T14:00:00.000Z'], ['Standup moved', '2026-11-17T15:00:00.000Z']]); // clocks change on Nov 1
+  const trip = events.find(e => e.title === 'Trip'); assert.deepEqual([trip.allDay, trip.start, trip.end], [true, '2026-11-10', '2026-11-12']);
+  assert.ok(events.some(e => e.title === 'Busy')); assert.ok(!events.some(e => /Gone|Old/.test(e.title)));
+});
+
+test('calendars: a zone defined in the file is used, and endless repeats are cut off', () => {
+  const zone = ['BEGIN:VTIMEZONE', 'TZID:Custom', 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:+0300', 'TZOFFSETTO:+0300', 'END:STANDARD', 'END:VTIMEZONE'].join('\r\n');
+  const text = ics(['UID:z', 'SUMMARY:Z', 'DTSTART;TZID=Custom:20261110T120000']).replace('BEGIN:VEVENT', `${zone}\r\nBEGIN:VEVENT`);
+  assert.equal(parseCalendar(text, ...range('2026-11-01', '2026-12-01')).events[0].start, '2026-11-10T09:00:00.000Z');
+  const t0 = Date.now(); parseCalendar(ics(['UID:s', 'DTSTART:19700101T000000Z', 'RRULE:FREQ=SECONDLY']), ...range('2026-11-01', '2026-12-01'), 200); assert.ok(Date.now() - t0 < 1500);
+  assert.throws(() => parseCalendar('<html></html>', 0, 1));
+});
+
+test('weather, stocks and calendar tiles', async () => {
+  const seen = [], json = (s, v, code = 200) => { s.statusCode = code; s.end(JSON.stringify(v)); };
+  const base = await listen((q, s) => {
+    const u = new URL(q.url, 'http://x'); seen.push([u.pathname, u.search, q.headers['x-finnhub-token']]);
+    if (u.pathname === '/v1/search') return json(s, u.searchParams.get('name') === 'Nowhere' ? {} : { results: [{ name: 'Boston', admin1: 'Massachusetts', latitude: 42.4, longitude: -71.1 }] });
+    if (u.pathname === '/v1/forecast') return json(s, { current: { temperature_2m: 40.6, apparent_temperature: 35.2, weather_code: 3, is_day: 1, wind_speed_10m: 9.7 }, daily: { time: ['2026-12-26', '2026-12-27'], weather_code: [3, 71], temperature_2m_max: [41, 30], temperature_2m_min: [30, 20], precipitation_probability_max: [10, null] } });
+    if (u.pathname === '/api/v1/quote') return { AAPL: () => json(s, { c: 200, d: -2, dp: -0.99 }), ZZZZ: () => json(s, { c: 0, d: null, dp: null }), 'SAP.DE': () => json(s, {}, 403) }[u.searchParams.get('symbol')]();
+    if (u.pathname === '/redirect') { s.writeHead(302, { location: '/private-abc.ics' }); return s.end(); }
+    if (u.pathname === '/private-abc.ics') return s.end(ics(['UID:1', 'SUMMARY:<b>Now</b>', `DTSTART:${new Date(Date.now() + 3600_000).toISOString().replace(/[-:]|\.\d+/g, '')}`]));
+    json(s, {}, 500);
+  });
+  const t = await boot({ services: { finnhub: base, weather: base, geocoding: base } }); await t.signIn();
+  assert.equal((await t.save(cfg(tile({ id: 'w', type: 'weather', options: { place: 'Boston' } }), tile({ id: 'w2', type: 'weather', options: { place: 'Nowhere' } }), tile({ id: 's', type: 'stocks', options: { symbols: 'aapl, ZZZZ SAP.DE' } }),
+    tile({ id: 'c', type: 'calendar', options: { calendars: [{ id: 'one', name: 'Mine' }, { id: 'two', name: 'Other' }] } })))).status, 200);
+  const get = async id => (await t.call('GET', `/api/data/${id}`)).json, key = (p, value) => t.call('PUT', `/api/secret/${p}`, { value });
+
+  const w = await get('w'); assert.equal(w.place, 'Boston, Massachusetts'); assert.deepEqual(w.now, { temp: 41, feels: 35, code: 3, day: true }); assert.equal(w.days[1].code, 71); assert.match(seen.find(r => r[0] === '/v1/forecast')[1], /fahrenheit/);
+  await get('w'); assert.equal(seen.filter(r => r[0] === '/v1/forecast').length, 1); // shared between screens
+  assert.match((await get('w2')).error, /not found/);
+
+  assert.match((await get('s')).error, /key/); assert.equal((await key('s', 'FINN')).status, 200);
+  assert.deepEqual((await get('s')).quotes, [{ symbol: 'AAPL', price: 200, change: -2, percent: -0.99 }, { symbol: 'ZZZZ', note: 'Not found' }, { symbol: 'SAP.DE', note: 'Not in your plan' }]);
+  assert.ok(seen.filter(r => r[0] === '/api/v1/quote').every(r => r[2] === 'FINN' && !r[1].includes('FINN')));
+
+  assert.equal((await key('c/nope', `${base}/x`)).status, 404); assert.equal((await key('c/one', 'javascript:alert(1)')).status, 400);
+  assert.deepEqual((await key('c/one', `${base}/redirect`)).json.keys.sort(), ['c.one', 's']);
+  const c = await get('c'); assert.equal(c.events[0].title, '<b>Now</b>'); assert.equal(c.events[0].calendar, 'Mine'); assert.deepEqual(c.problems, ['Other needs its link']);
+  for (const p of ['/api/config', '/api/config/text', '/api/data/c']) assert.ok(!(await t.call('GET', p)).text.includes('/redirect'), p);
+  const kept = createApp({ dataDir: t.dir }); assert.ok(kept); assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(t.dir, 'secrets.json')))).sort(), ['c.one', 's']); // restart keeps them
 });

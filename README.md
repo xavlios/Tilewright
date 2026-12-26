@@ -8,7 +8,7 @@ A self-hosted homelab dashboard you restyle by clicking. Drag tiles where you wa
 
 - **Click to restyle.** Change the color, transparency, blur, corners, border, text and icon of any tile and see it live. No CSS.
 - **Drag and resize**, with undo and redo, by mouse or keyboard.
-- **Live tiles** for apps with up/down status, Plex, Jellyfin, Proxmox, Docker, system stats and any JSON API, plus clock, search and bookmarks.
+- **Live tiles** for apps with up/down status, weather, stocks, calendars, Plex, Jellyfin, Proxmox, Docker, system stats and any JSON API, plus clock, search and bookmarks.
 - **Themes.** Start from six, use your own background image, and save a look as a file to share.
 - **One readable config file.** Edit it in the browser or by hand. Your comments are kept.
 - **Private by default.** Password login, built-in HTTPS, and API keys that never reach the browser.
@@ -17,6 +17,10 @@ A self-hosted homelab dashboard you restyle by clicking. Drag tiles where you wa
 Click a tile to edit it:
 
 ![Editing a Plex tile, with its address, icon and colors in a side panel](docs/images/editing.png)
+
+Weather, stocks and calendars:
+
+![Tiles for the weather forecast, stock prices, upcoming events and a month calendar](docs/images/daily.png)
 
 Or change the whole board at once:
 
@@ -82,7 +86,7 @@ boards:
     style: { bgColor: "#1a222e", bgPattern: scales }
     tiles:
       - id: plex
-        type: app            # app, media, docker, system, clock, search, bookmarks, api
+        type: app            # app, weather, stocks, calendar, media, docker, system, clock, search, bookmarks, api
         title: Plex
         x: 0                 # the board is 12 columns wide
         y: 0
@@ -93,6 +97,20 @@ boards:
 ```
 
 `shared/schema.js` lists every setting and its limits.
+
+## Weather, stocks and calendars
+
+**Weather** needs only a city or postal code. Adding the state or country picks the right one, like `Boston, Massachusetts`. Forecasts come from [Open-Meteo](https://open-meteo.com), which is free for non-commercial use and receives the place you enter.
+
+**Stocks** needs a free key from [Finnhub](https://finnhub.io/register). The free plan covers US stocks and funds and allows 60 lookups a minute. Each symbol is one lookup a minute, so keep it under about 50 symbols across all your tiles. Prices are for information only.
+
+**Calendar** reads iCal links, up to eight per tile, as an upcoming list or a month. Add one under Calendars, paste its link and press Save link.
+
+- **Google:** on a computer, open Calendar settings, pick the calendar, and copy "Secret address in iCal format".
+- **Outlook:** in Settings, open Shared calendars, publish the calendar, and copy the ICS link.
+- **iCloud:** share the calendar as a public calendar and copy its link.
+
+Anyone with one of these links can read that calendar, so Tilewright treats it like a password: it is never written to the config file or shown again. Calendars refresh every 10 minutes, though Google and others can take hours to put new events in the link. Tilewright only reads calendars; it cannot change them.
 
 ## Docker
 

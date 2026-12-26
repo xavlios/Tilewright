@@ -29,6 +29,9 @@ jobs:
       - run: npm ci
       - run: npm audit --omit=dev --audit-level=high
       - run: npm test
+      - name: Ask the live weather service (a failure here does not stop the build)
+        continue-on-error: true
+        run: node -e "import('./server/widgets.js').then(m => m.tileData({ id:'w', type:'weather', options:{ place:'Boston, Massachusetts' } }, { secrets:{} })).then(d => console.log('LIVE', JSON.stringify(d)))"
       - run: npm run build
       - run: ./smoke-test.sh
       - name: Install as a service and test again

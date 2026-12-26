@@ -86,9 +86,11 @@ export class Secrets {
     if (new URL(url).origin !== s.origin) throw fail(400, 'The address changed, so enter the key again');
     return s.value;
   }
+  // Calendar links are secret themselves, so the saved value is the address.
+  link(id) { const all = this.load(); return Object.hasOwn(all, id) ? all[id].value : ''; }
   prune(ids) {
     const all = this.load();
-    const kept = Object.fromEntries(Object.entries(all).filter(([k]) => ids.has(k)));
+    const kept = Object.fromEntries(Object.entries(all).filter(([k]) => ids.has(k.split('.')[0])));
     if (Object.keys(kept).length !== Object.keys(all).length) writeAtomic(this.file, JSON.stringify(kept));
   }
 }

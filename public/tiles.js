@@ -1,4 +1,4 @@
-import { h } from './dom.js';
+import { h, svgUse } from './dom.js';
 import { WIDGETS, ENGINES, UPLOAD, optionsOf } from '/shared/schema.js';
 
 const size = n => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0; while (n >= 1024 && i < 5) { n /= 1024; i++; } return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
@@ -19,7 +19,64 @@ export function icon(value, name) {
 
 export function openSearch(engine, q) { if (q.trim()) window.open(ENGINES[engine][1] + encodeURIComponent(q.trim()), '_blank', 'noopener'); }
 
+// WMO weather codes, as Open-Meteo reports them.
+function sky(code, day = true) {
+  const [name, words] = code === 0 ? [day ? 'sun' : 'moon', 'Clear'] : code === 1 ? [day ? 'sun' : 'moon', 'Mostly clear'] : code === 2 ? [day ? 'partly' : 'partly-night', 'Partly cloudy'] : code === 3 ? ['cloud', 'Cloudy']
+    : code <= 48 ? ['fog', 'Fog'] : code <= 57 ? ['rain', 'Drizzle'] : code <= 67 ? ['rain', 'Rain'] : code <= 77 ? ['snow', 'Snow'] : code <= 82 ? ['rain', 'Showers'] : code <= 86 ? ['snow', 'Snow showers'] : ['storm', 'Thunderstorm'];
+  return { words, icon: svgUse(`/assets/weather.svg#${name}`, words) };
+}
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const localDay = s => new Date(`${s}T12:00:00`); // a date without a time, read in this device's zone
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
+const when = (d, f) => d.toLocaleDateString(undefined, f);
+const clockTime = s => new Date(s).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+// First and last day an event touches, in this device's zone. An event ending at midnight does not count for the next day.
+const span = e => (e.allDay ? [e.start, e.end] : [ymd(new Date(e.start)), ymd(new Date(Math.max(new Date(e.start), new Date(e.end) - 1)))]);
+
+function month(events) {
+  const today = new Date(), first = new Date(today.getFullYear(), today.getMonth(), 1, 12);
+  const locale = new Intl.Locale(navigator.language), start = ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 7) % 7;
+  const lead = (first.getDay() - start + 7) % 7, last = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+  const cell = n => {
+    const d = plus(first, n - 1), key = ymd(d), on = events.filter(e => { const [a, b] = span(e); return a <= key && key <= b; });
+    const words = on.map(e => (e.allDay ? e.title : `${clockTime(e.start)} ${e.title}`)).join('\n');
+    return h('div', { class: key === ymd(today) ? 'day today' : 'day', title: words, role: on.length ? 'img' : undefined, 'aria-label': on.length ? `${when(d, { month: 'long', day: 'numeric' })}: ${words}` : undefined },
+      h('span', {}, String(n)), h('div', {}, on.slice(0, 3).map(e => h('i', { vars: { '--c': e.color } }))));
+  };
+  return h('div', { class: 'month' }, Array.from({ length: 7 }, (_, i) => h('span', { class: 'dim' }, when(new Date(2023, 0, 1 + start + i, 12), { weekday: 'short' }))),
+    Array.from({ length: lead }, () => h('div')), Array.from({ length: last }, (_, i) => cell(i + 1)));
+}
+
 const draw = {
+  weather(t, o, d) {
+    if (!d) return waiting();
+    const now = sky(d.now.code, d.now.day);
+    return [h('div', { class: 'now' }, now.icon, h('b', {}, `${d.now.temp}°`), h('div', {}, h('span', {}, now.words), h('span', { class: 'dim' }, d.place), h('span', { class: 'dim extra' }, `Feels like ${d.now.feels}°, wind ${d.wind}`))),
+      o.days > 0 && h('div', { class: 'days' }, d.days.slice(1).map(x => h('div', {}, h('span', { class: 'dim' }, when(localDay(x.date), { weekday: 'short' })), sky(x.code).icon,
+        h('span', { title: x.rain === null ? undefined : `${x.rain}% chance of rain or snow` }, h('b', {}, `${x.high}°`), ' ', h('span', { class: 'dim' }, `${x.low}°`)))))];
+  },
+  stocks(t, o, d) {
+    if (!d) return waiting();
+    const money = n => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: n < 1 ? 5 : 2 });
+    return h('ul', { class: 'list' }, d.quotes.map(q => { const way = q.change > 0 ? 'rise' : q.change < 0 ? 'fall' : '';
+      return h('li', {}, h('b', { class: 'grow' }, q.symbol), q.note ? h('span', { class: 'dim' }, q.note) : [h('span', { class: 'num' }, money(q.price)),
+        h('span', { class: `num change ${way}`, title: `${q.change > 0 ? '+' : ''}${money(q.change)} today` }, `${way === 'rise' ? '▲' : way === 'fall' ? '▼' : ''} ${Math.abs(q.percent).toFixed(2)}%`)]); }));
+  },
+  calendar(t, o, d) {
+    if (!d) return waiting();
+    const problems = d.problems.map(p => h('p', { class: 'dim' }, p));
+    if (o.view === 'month') return [!t.title && h('p', { class: 'lead' }, when(new Date(), { month: 'long', year: 'numeric' })), month(d.events), problems];
+    const now = new Date(), today = ymd(now), end = ymd(plus(now, o.days - 1)), groups = new Map();
+    for (const e of d.events) {
+      const [a, b] = span(e), key = a < today ? today : a;
+      if (b < today || key > end || (!e.allDay && new Date(e.end) < now && e.end !== e.start)) continue;
+      groups.set(key, [...(groups.get(key) ?? []), e]);
+    }
+    const heading = k => (k === today ? 'Today' : k === ymd(plus(now, 1)) ? 'Tomorrow' : when(localDay(k), { weekday: 'long', month: 'short', day: 'numeric' }));
+    return [groups.size ? h('div', { class: 'list agenda' }, [...groups].sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, list]) => [h('h3', {}, heading(k)), h('ul', {}, list.map(e =>
+      h('li', { title: e.calendar || undefined, vars: { '--c': e.color } }, h('span', { class: 'time' }, e.allDay ? 'All day' : span(e)[0] < k ? 'Ongoing' : clockTime(e.start)), h('span', { class: 'grow' }, e.title))))]))
+      : !problems.length && note(`Nothing in the next ${o.days === 1 ? 'day' : `${o.days} days`}`), problems];
+  },
   app(t, o, d) {
     const name = t.title || 'New app';
     const state = !o.status ? null : !d ? 'wait' : d.up ? 'up' : 'down';

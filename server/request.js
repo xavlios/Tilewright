@@ -45,11 +45,18 @@ export function request(url, { headers = {}, insecure = false, timeout = 6000, m
         const chunks = []; let size = 0;
         res.on('data', c => { size += c.length; if (size > max) res.destroy(fail(502, 'The answer was too large')); else chunks.push(c); });
         res.on('error', bad);
-        res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, ms, body: Buffer.concat(chunks) }); });
+        res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, ms, location: res.headers.location, body: Buffer.concat(chunks) }); });
       });
       req.on('error', bad);
     } catch { bad(fail(400, 'The key contains characters that cannot be sent')); }
   });
+}
+
+export async function getText(url, opts, hops = 3) {
+  const r = await request(url, opts);
+  if (r.status >= 300 && r.status < 400 && r.location && hops) return getText(new URL(r.location, url).href, opts, hops - 1); // every hop is checked again
+  if (r.status !== 200) throw fail(502, `It answered with an error (${r.status})`);
+  return r.body.toString();
 }
 
 export async function getJson(url, opts) {

@@ -68,6 +68,19 @@ export const WIDGETS = {
     engine: pick('Search engine', 'duckduckgo', Object.fromEntries(Object.entries(ENGINES).map(([k, v]) => [k, v[0]]))) } },
   bookmarks: { name: 'Bookmarks', about: 'A list of links', w: 3, h: 3, options: {
     links: { type: 'list', label: 'Links', default: [], max: 60, item: { name: text('Name'), url: url('Address') } } } },
+  weather: { name: 'Weather', about: 'Conditions now and the days ahead', w: 4, h: 3, refresh: 900, live: true, options: {
+    place: text('Place', '', 'A city or postal code, for example Boston, Massachusetts'),
+    units: pick('Units', 'us', { us: 'Fahrenheit, mph', metric: 'Celsius, km/h' }),
+    days: num('Days ahead', 5, 0, 7) } },
+  stocks: { name: 'Stocks', about: 'Prices and the change today', w: 3, h: 3, refresh: 60, live: true, host: 'https://finnhub.io', options: {
+    symbols: text('Symbols', '', 'Up to 20, separated by commas, for example AAPL, MSFT, SPY'),
+    token: secret('Finnhub API key', 'Free at finnhub.io/register. The free plan covers US stocks and funds.') } },
+  calendar: { name: 'Calendar', about: 'Upcoming events from Google, Outlook, iCloud or any iCal link', w: 4, h: 4, refresh: 600, live: true, options: {
+    view: pick('Show', 'agenda', { agenda: 'Upcoming list', month: 'This month' }),
+    days: num('Days ahead', 7, 1, 30),
+    calendars: { type: 'list', label: 'Calendars', default: [], max: 8, item: {
+      id: { type: 'id' }, name: text('Name'), color: color('Color', '#6fc3b2'),
+      link: secret('Private iCal link', 'Google: Settings, your calendar, Secret address in iCal format. Outlook and iCloud: share or publish the calendar and copy the ICS link.') } } } },
   api: { name: 'Custom API', about: 'Show values from any JSON address', w: 3, h: 2, refresh: 30, live: true, options: {
     url: url('JSON address'),
     header: text('Key header', '', 'For example X-Api-Key or Authorization'),
@@ -94,6 +107,7 @@ const checks = {
   select: (v, f) => (typeof v === 'string' && Object.hasOwn(f.options, v)) || `must be one of: ${Object.keys(f.options).join(', ')}`,
   icon: v => v === '' || (typeof v === 'string' && (ICON.test(v) || UPLOAD.test(v))) || 'must be an icon name like plex',
   image: v => v === '' || (typeof v === 'string' && UPLOAD.test(v)) || 'must be an uploaded image',
+  id: v => (typeof v === 'string' && ID.test(v)) || 'must be lowercase letters, numbers and dashes',
   secret: () => 'must not be in this file. Enter keys in the browser editor',
 };
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);

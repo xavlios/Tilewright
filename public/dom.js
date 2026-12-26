@@ -14,6 +14,12 @@ export function h(tag, props = {}, ...kids) {
   return el;
 }
 
+export function svgUse(href, label) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), use = document.createElementNS(ns, 'use');
+  svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', label); use.setAttribute('href', href); svg.append(use);
+  return svg;
+}
+
 export async function api(method, url, body) {
   let r;
   try {

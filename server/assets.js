@@ -6,7 +6,7 @@ import * as sea from 'node:sea';
 // Every file the browser may fetch. The build packs exactly this list into the executable.
 export const FILES = {
   '/': 'public/index.html', '/login': 'public/login.html',
-  ...Object.fromEntries(['app.css', 'dom.js', 'editor.js', 'font.woff2', 'login.js', 'logo.svg', 'look.js', 'main.js', 'tiles.js'].map(f => [`/assets/${f}`, `public/${f}`])),
+  ...Object.fromEntries(['app.css', 'dom.js', 'editor.js', 'font.woff2', 'login.js', 'logo.svg', 'look.js', 'main.js', 'tiles.js', 'weather.svg'].map(f => [`/assets/${f}`, `public/${f}`])),
   '/shared/schema.js': 'shared/schema.js',
   '/vendor/gridstack-all.js': 'node_modules/gridstack/dist/gridstack-all.js',
   '/vendor/gridstack.css': 'node_modules/gridstack/dist/gridstack.css',

@@ -9,14 +9,14 @@ import { Auth, Secrets, SESSION_MS } from './auth.js';
 import { Icons } from './icons.js';
 import { FILES, serve } from './assets.js';
 import { tileData, discover } from './widgets.js';
-import { optionsOf } from '../shared/schema.js';
+import { optionsOf, isHttpUrl, WIDGETS } from '../shared/schema.js';
 
 const COOKIE = '__Host-tilewright';
 
-export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, loginLimit = 10 }) {
+export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, loginLimit = 10, services = {} }) {
   fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
   const store = new ConfigStore(dataDir, !!dockerApi), auth = new Auth(dataDir), secrets = new Secrets(dataDir), icons = new Icons(dataDir);
-  const ctx = { secrets, dockerApi };
+  const ctx = { secrets, dockerApi, services };
   const logFile = path.join(dataDir, 'security.log');
   const log = (event, req, extra = {}) => {
     const line = JSON.stringify({ time: new Date().toISOString(), event, ip: req?.ip, path: req?.path, ...extra });
@@ -102,8 +102,17 @@ export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, l
 
   const tile = id => store.tile(id) ?? (() => { throw fail(404, 'That tile is not saved yet'); })();
   app.get('/api/data/:id', async (req, res) => res.json(await tileData(tile(req.params.id), ctx)));
+  app.put('/api/secret/:id/:calendar', json, (req, res) => {
+    const t = tile(req.params.id), c = req.params.calendar, v = req.body?.value;
+    if (t.type !== 'calendar' || !optionsOf(t).calendars.some(x => x.id === c)) throw fail(404, 'That calendar is not saved yet');
+    const link = typeof v === 'string' ? v.trim().replace(/^webcals?:/i, 'https:') : null;
+    if (link === null || link.length > 2000 || (link && !isHttpUrl(link))) throw fail(400, 'Paste the whole link, starting with https:// or webcal://');
+    secrets.set(`${t.id}.${c}`, link, link);
+    log(link ? 'key-saved' : 'key-removed', req);
+    res.json({ keys: Object.keys(secrets.load()) });
+  });
   app.put('/api/secret/:id', json, (req, res) => {
-    const t = tile(req.params.id), v = req.body?.value, url = optionsOf(t).url;
+    const t = tile(req.params.id), v = req.body?.value, url = WIDGETS[t.type].host ?? optionsOf(t).url;
     if (typeof v !== 'string' || v.length > 2000 || /[\r\n\0]/.test(v)) throw fail(400, 'That key is not valid');
     if (v && !url) throw fail(400, 'Add the address before the key');
     secrets.set(t.id, v.trim(), url);
