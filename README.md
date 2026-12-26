@@ -1,10 +1,32 @@
 # Tilewright
 
-A self-hosted home dashboard. Click any tile to restyle it, drag to arrange, and keep it all in one YAML file.
+A self-hosted homelab dashboard you restyle by clicking. Drag tiles where you want them, change how any of them looks, and keep it all in one YAML file.
+
+![A Tilewright board with app tiles, a clock, Proxmox and Docker stats, and Plex activity](docs/images/dashboard.png)
+
+## Features
+
+- **Click to restyle.** Change the color, transparency, blur, corners, border, text and icon of any tile and see it live. No CSS.
+- **Drag and resize**, with undo and redo, by mouse or keyboard.
+- **Live tiles** for apps with up/down status, Plex, Jellyfin, Proxmox, Docker, system stats and any JSON API, plus clock, search and bookmarks.
+- **Themes.** Start from six, use your own background image, and save a look as a file to share.
+- **One readable config file.** Edit it in the browser or by hand. Your comments are kept.
+- **Private by default.** Password login, built-in HTTPS, and API keys that never reach the browser.
+- **One program.** Windows and Linux builds with nothing else to install.
+
+Click a tile to edit it:
+
+![Editing a Plex tile, with its address, icon and colors in a side panel](docs/images/editing.png)
+
+Or change the whole board at once:
+
+![The Porcelain theme applied to the same board, with the theme picker open](docs/images/themes.png)
+
+The screenshots use sample data.
 
 ## Install
 
-Get the download for your system from the repository's Releases page. Everything is inside one program, so nothing else has to be installed.
+Get the download for your system from the [latest release](https://github.com/xavlios/Tilewright/releases/latest). Everything is inside one program, so nothing else has to be installed.
 
 ### Linux (64-bit Intel or AMD)
 
