@@ -117,7 +117,7 @@ Then open `/login?reset`. The code works for 15 minutes and signs out every devi
 
 ## Security
 
-One owner password, hashed with scrypt. API keys are kept in `data/secrets.json`, readable only by the app's user, never sent to the browser and never sent to a different address than the one they were saved for. They are not encrypted on disk, so protect `data` and its backups. Failed logins and blocked requests go to `data/security.log`.
+One owner password, hashed with scrypt. API keys are kept in `data/secrets.json`, readable only by the app's user, never sent to the browser and never sent to a different address than the one they were saved for. They are not encrypted on disk, so protect `data` and its backups. On Windows the files get the permissions of the folder they are in, so keep Tilewright inside your user folder. Failed logins and blocked requests go to `data/security.log`.
 
 Icons come from the [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) project, fetched once by the server. Font: Schibsted Grotesk (SIL Open Font License).
 

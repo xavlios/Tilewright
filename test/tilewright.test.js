@@ -96,7 +96,7 @@ test('passwords: codes are single use and expire, cookies are locked down, hash 
   assert.equal((await t.call('POST', '/api/password', { code, password: PW })).status, 403);
   const saved = fs.readFileSync(path.join(t.dir, 'auth.json'), 'utf8');
   assert.ok(!saved.includes(PW) && !saved.includes(r.headers.get('set-cookie').split(/[=;]/)[1]));
-  assert.equal(fs.statSync(path.join(t.dir, 'auth.json')).mode & 0o777, 0o600);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(t.dir, 'auth.json')).mode & 0o777, 0o600);
   const cookie = r.headers.get('set-cookie').split(';')[0];
   t.setCookie(cookie);
   assert.equal((await t.call('GET', '/api/config')).status, 200);

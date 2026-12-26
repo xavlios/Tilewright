@@ -6,7 +6,7 @@ Checked 26 December 2026. "Test" means an automated test in `test/tilewright.tes
 |---|---|
 | Authentication | One owner password. Everything except the login page and its static files needs a session. Test |
 | API keys hidden | Kept on the server, never in the YAML or any response, bound to the address they were saved for. Not encrypted on disk. Test |
-| Database locked down | No database. Data files are written with owner-only permissions. Test |
+| Database locked down | No database. Data files are written with owner-only permissions on Linux. On Windows they get the permissions of their folder. Test |
 | HTTPS | Built in; plain HTTP only redirects. Test for proxy mode, tests and a browser check for built-in mode |
 | Password hashing | scrypt, N=2^17, random salt, one at a time. Test |
 | Server-side validation | Every config save and hand edit goes through one strict schema. Test |
