@@ -122,8 +122,8 @@ function addTab() {
         : [h('p', { class: 'hint' }, 'No containers with a web address were found.')]));
     } catch (e) { found.replaceChildren(h('p', { class: 'hint error' }, e.message)); }
   };
-  return [Object.entries(WIDGETS).map(([k, w]) => h('button', { type: 'button', class: 'choice', onclick: () => select(addTile(k)) }, h('b', {}, w.name), h('span', {}, w.about))),
-    h('h3', {}, 'From Docker'), h('p', { class: 'hint' }, 'Makes app tiles from containers that publish a port or have a tilewright.url label.'), button('Find containers', scan), found];
+  return [Object.entries(WIDGETS).filter(([k]) => k !== 'docker' || S.docker).map(([k, w]) => h('button', { type: 'button', class: 'choice', onclick: () => select(addTile(k)) }, h('b', {}, w.name), h('span', {}, w.about))),
+    S.docker && [h('h3', {}, 'From Docker'), h('p', { class: 'hint' }, 'Makes app tiles from containers that publish a port or have a tilewright.url label.'), button('Find containers', scan), found]];
 }
 
 function download(name, text, type) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }

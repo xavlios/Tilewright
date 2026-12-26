@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { parse, parseDocument, stringify, isMap, isSeq, isScalar } from 'yaml';
 import { validate } from '../shared/schema.js';
 
-const STARTER = `# Tilewright dashboard. Edit here or in the browser; comments are kept.
+const starter = docker => `# Tilewright dashboard. Edit here or in the browser; comments are kept.
 version: 1
 title: Tilewright
 boards:
@@ -14,13 +14,14 @@ boards:
     tiles:
       - { id: clock, type: clock, x: 0, y: 0, w: 3, h: 2 }
       - { id: system, type: system, title: System, x: 3, y: 0, w: 5, h: 2 }
-      - { id: docker, type: docker, title: Docker, x: 8, y: 0, w: 4, h: 4 }
       - { id: search, type: search, x: 0, y: 2, w: 8, h: 1 }
-`;
+${docker ? '      - { id: docker, type: docker, title: Docker, x: 8, y: 0, w: 4, h: 4 }\n' : ''}`;
 
 export function writeAtomic(file, text) {
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, text, { mode: 0o600 });
+  // Commands run as root must not lock the service's own user out of its files.
+  if (process.getuid?.() === 0) { const { uid, gid } = fs.statSync(path.dirname(file)); fs.chownSync(tmp, uid, gid); }
   fs.renameSync(tmp, file);
 }
 export const fail = (status, message) => Object.assign(new Error(message), { status, expose: true });
@@ -53,11 +54,11 @@ function merge(doc, node, value) {
 }
 
 export class ConfigStore {
-  constructor(dir) {
+  constructor(dir, docker = false) {
     this.file = path.join(dir, 'config.yaml');
     this.backups = path.join(dir, 'backups');
     fs.mkdirSync(this.backups, { recursive: true });
-    if (!fs.existsSync(this.file)) writeAtomic(this.file, STARTER);
+    if (!fs.existsSync(this.file)) writeAtomic(this.file, starter(docker));
   }
 
   // Re-reads the file each time it changes on disk, and keeps the last good version if a hand edit is broken.

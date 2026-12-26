@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
+import https from 'node:https';
+import { X509Certificate } from 'node:crypto';
 import { validate } from '../shared/schema.js';
 import { ConfigStore } from '../server/config.js';
 import { request } from '../server/request.js';
+import { selfSigned } from '../server/cert.js';
 import { pluck } from '../server/widgets.js';
 import { createApp } from '../server/app.js';
 
@@ -188,4 +191,19 @@ test('uploads are checked by content and size', async () => {
 test('pluck walks own properties only', () => {
   assert.equal(pluck({ a: [{ b: 1 }] }, 'a[0].b'), 1);
   assert.equal(pluck({}, 'constructor.name'), undefined);
+});
+
+test('the built-in certificate is valid for its names and addresses', async () => {
+  const { key, cert } = selfSigned(['box.lan', '192.168.1.20', '127.0.0.1', 'fd00::1:2']);
+  const c = new X509Certificate(cert);
+  assert.ok(c.verify(c.publicKey)); assert.equal(c.ca, false);
+  assert.ok(c.checkHost('box.lan') && c.checkIP('192.168.1.20') && c.checkIP('fd00::1:2')); assert.equal(c.checkHost('other.lan'), undefined);
+  const s = https.createServer({ key, cert }, (q, r) => r.end('hi')).listen(0, '127.0.0.1'); await new Promise(r => s.on('listening', r));
+  const status = await new Promise((ok, no) => https.get({ host: '127.0.0.1', port: s.address().port, ca: cert, agent: false }, r => { r.resume(); ok(r.statusCode); }).on('error', no)); // trusted, so fully verified
+  assert.equal(status, 200); s.close();
+});
+
+test('the starter board only shows Docker when it is connected', () => {
+  const types = d => new ConfigStore(tmp(), d).read().config.boards[0].tiles.map(t => t.type);
+  assert.ok(types(true).includes('docker')); assert.ok(!types(false).includes('docker'));
 });

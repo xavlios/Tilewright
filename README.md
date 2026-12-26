@@ -2,22 +2,40 @@
 
 A self-hosted home dashboard. Click any tile to restyle it, drag to arrange, and keep it all in one YAML file.
 
-## Install with Docker
+## Install
 
-Run this on the Linux VM or container that runs Docker (on Proxmox, a VM or LXC rather than the host itself).
+Get the download for your system from the repository's Releases page. Everything is inside one program, so nothing else has to be installed.
+
+### Linux (64-bit Intel or AMD)
 
 ```bash
+tar xzf Tilewright-linux-x64.tar.gz
 cd tilewright
-cp .env.example .env            # put this machine's IP address in it
-mkdir -p data && sudo chown 1000:1000 data
-docker compose up -d --build
-docker compose logs tilewright  # shows your setup code
+sudo ./install.sh        # on a Proxmox host or container, log in as root and leave out sudo
 ```
 
-Open `https://YOUR-IP:7443`, accept the certificate warning, and enter the setup code to choose a password.
+This installs Tilewright as a service that starts with the computer, then prints the address and your setup code.
+Everything lives in `/opt/tilewright`, with your data in `/opt/tilewright/data`.
+To update, unpack a newer download somewhere else and run its `install.sh`. Your data is kept.
+
+To try it without installing, run `./tilewright`.
+
+Remove it with `systemctl disable --now tilewright`, then delete `/opt/tilewright` and `/etc/systemd/system/tilewright.service`.
+
+### Windows
+
+Unzip `Tilewright-windows-x64.zip` and open `Tilewright.exe`. The window shows the address and your setup code; closing it stops Tilewright.
+The program is not signed, so Windows may show a SmartScreen warning the first time. Your data is in the `data` folder next to it.
+
+### First visit
+
+Open the address, accept the certificate warning, and enter the setup code to choose a password.
 The warning appears because the certificate is made on your own machine. To use your own, replace `data/tls/key.pem` and `cert.pem` and restart.
 
-**Without Docker:** Node 22 or newer and openssl, then `npm ci && npm start`. The setup code prints in the terminal.
+### Other ways to run it
+
+- **From source:** Node 22 or newer, then `npm ci && npm start`.
+- **Docker:** `cp .env.example .env` and put the machine's IP in it, `mkdir -p data && sudo chown 1000:1000 data`, then `docker compose up -d --build`. The setup code is in `docker compose logs tilewright`.
 
 ## Use
 
@@ -54,7 +72,9 @@ boards:
 
 `shared/schema.js` lists every setting and its limits.
 
-## Docker labels
+## Docker
+
+The Docker tile and container search appear once `TILEWRIGHT_DOCKER_API` is set. The Docker Compose setup does this for you.
 
 Edit > Add > Find containers offers a tile for each container that publishes a port. Labels improve the result:
 
@@ -69,25 +89,28 @@ Existing `homepage.name`, `homepage.href` and `homepage.icon` labels work too.
 
 ## Proxmox
 
-"This machine" in the System tile means the VM Tilewright runs in. To show the Proxmox host, choose "A Proxmox node" and add an API token:
+"This machine" in the System tile means the machine Tilewright runs on. If that is a VM or container and you want the Proxmox host, choose "A Proxmox node" and add an API token:
 Datacenter > Permissions > API Tokens, then give the token the `PVEAuditor` role on `/`. Enter it as `user@realm!tokenid=secret`.
 
 ## Settings
 
+Put these in a file named `.env` next to the program (`/opt/tilewright/.env`) and restart it.
+
 | Variable | Default | Use |
 |---|---|---|
-| `TILEWRIGHT_HOSTS` | host name | Addresses for the certificate. Delete `data/tls` after changing it |
+| `TILEWRIGHT_HOSTS` | none | Extra names for the certificate. The host name and current IP addresses are always included. Delete `data/tls` after changing it |
 | `TILEWRIGHT_HTTPS_PORT` / `TILEWRIGHT_HTTP_PORT` | 7443 / 7080 | Ports. HTTP only redirects |
 | `TILEWRIGHT_PUBLIC_HTTPS_PORT` | HTTPS port | If Docker publishes HTTPS on another port |
 | `TILEWRIGHT_DOCKER_API` | none | Address of the read-only Docker proxy |
 | `TILEWRIGHT_PROXY` | none | IP of your reverse proxy. Turns off built-in HTTPS and serves HTTP on 7080 for the proxy only; block that port from everyone else |
 | `TILEWRIGHT_HSTS` | off | `1` turns on HSTS. It affects every port on the same host name |
-| `TILEWRIGHT_DATA` | `data` | Where everything is stored |
+| `TILEWRIGHT_DATA` | `data` | Where everything is stored. The Linux service can only write to `/opt/tilewright/data` |
 
 ## Forgot the password
 
 ```bash
-docker compose exec tilewright node server/index.js reset-password
+sudo /opt/tilewright/tilewright reset-password     # Linux service
+Tilewright.exe reset-password                      # Windows, in a terminal
 ```
 
 Then open `/login?reset`. The code works for 15 minutes and signs out every device.
@@ -98,4 +121,7 @@ One owner password, hashed with scrypt. API keys are kept in `data/secrets.json`
 
 Icons come from the [dashboard-icons](https://github.com/homarr-labs/dashboard-icons) project, fetched once by the server. Font: Schibsted Grotesk (SIL Open Font License).
 
-`npm test` runs the tests.
+## Builds
+
+Every push to `main` tests Tilewright and builds the Windows and Linux programs; they are under the run's Artifacts on the Actions tab.
+Publishing a release attaches both to it. `npm test` runs the tests, and `npm run build` builds for the system you are on.

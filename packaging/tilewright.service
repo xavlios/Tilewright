@@ -1,0 +1,17 @@
+[Unit]
+Description=Tilewright dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=tilewright
+ExecStart=/opt/tilewright/tilewright
+Restart=on-failure
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/tilewright/data
+
+[Install]
+WantedBy=multi-user.target

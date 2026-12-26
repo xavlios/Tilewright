@@ -4,7 +4,7 @@ import { renderTile, nameOf, openSearch } from './tiles.js';
 import { WIDGETS, optionsOf } from '/shared/schema.js';
 import { drawPanel } from './editor.js';
 
-export const S = { config: null, rev: '', keys: [], boardId: '', selected: '', editing: false, tab: 'add' };
+export const S = { config: null, rev: '', keys: [], docker: false, boardId: '', selected: '', editing: false, tab: 'add' };
 const live = new Map(); // tile id -> { data, due, busy }
 const undo = [], redo = [];
 let lastKey = '', lastAt = 0, saveTimer, saving = null, dirty = false, syncing = false, grid;
@@ -55,7 +55,7 @@ export function refresh(id) { const l = live.get(id); if (l) { l.due = 0; l.stal
 
 export async function load(r) {
   r ??= await api('GET', '/api/config');
-  Object.assign(S, { config: r.config, rev: r.rev, keys: r.keys }); dirty = false;
+  Object.assign(S, { config: r.config, rev: r.rev, keys: r.keys, docker: r.docker }); dirty = false;
   $('#banner').hidden = !r.error;
   $('#banner').textContent = r.error ? `${r.error}. ${r.config ? 'Showing the last version that worked.' : 'Fix the file and reload this page.'}` : '';
   if (S.config) { refreshChanged(S.config); paint(); }

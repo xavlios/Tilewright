@@ -1,22 +1,21 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { ConfigStore, fail } from './config.js';
 import { Auth, Secrets, SESSION_MS } from './auth.js';
 import { Icons } from './icons.js';
+import { FILES, serve } from './assets.js';
 import { tileData, discover } from './widgets.js';
 import { optionsOf } from '../shared/schema.js';
 
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const COOKIE = '__Host-tilewright';
 
 export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, loginLimit = 10 }) {
   fs.mkdirSync(path.join(dataDir, 'uploads'), { recursive: true });
-  const store = new ConfigStore(dataDir), auth = new Auth(dataDir), secrets = new Secrets(dataDir), icons = new Icons(dataDir);
+  const store = new ConfigStore(dataDir, !!dockerApi), auth = new Auth(dataDir), secrets = new Secrets(dataDir), icons = new Icons(dataDir);
   const ctx = { secrets, dockerApi };
   const logFile = path.join(dataDir, 'security.log');
   const log = (event, req, extra = {}) => {
@@ -63,13 +62,9 @@ export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, l
     next(fail(403, 'Request blocked'));
   });
 
-  const stat = { index: false, dotfiles: 'ignore', cacheControl: true, maxAge: 0 };
-  app.use('/assets', express.static(path.join(root, 'public'), stat));
-  app.use('/shared', express.static(path.join(root, 'shared'), stat));
-  for (const f of ['gridstack-all.js', 'gridstack.css']) app.get(`/vendor/${f}`, (req, res) => res.sendFile(path.join(root, 'node_modules/gridstack/dist', f)));
+  for (const url of Object.keys(FILES)) if (url !== '/') app.get(url, serve(url));
 
   const json = express.json({ limit: '1mb' });
-  app.get('/login', (req, res) => res.set('Cache-Control', 'no-store').sendFile(path.join(root, 'public/login.html')));
   app.get('/api/status', (req, res) => res.json({ ready: auth.ready }));
   app.post('/api/login', loginGate, json, async (req, res) => {
     const token = await auth.login(req.body?.password);
@@ -92,10 +87,10 @@ export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, l
     if (req.path === '/') return res.redirect('/login');
     next(fail(401, 'Sign in first'));
   });
-  app.get('/', (req, res) => res.sendFile(path.join(root, 'public/index.html'), { cacheControl: false, dotfiles: 'allow' }));
+  app.get('/', serve('/'));
   app.post('/api/logout', (req, res) => { auth.logout(cookie(req)); res.clearCookie(COOKIE, cookieOpts).json({ ok: true }); });
 
-  const view = s => ({ config: s.config, rev: s.rev, error: s.error, keys: Object.keys(secrets.load()) }); // names only, never values
+  const view = s => ({ config: s.config, rev: s.rev, error: s.error, docker: !!dockerApi, keys: Object.keys(secrets.load()) }); // names only, never values
   app.get('/api/config', (req, res) => res.json(view(store.read())));
   app.get('/api/rev', (req, res) => res.json({ rev: store.read().rev }));
   app.put('/api/config', json, (req, res) => res.json(view(store.save(req.body?.config, req.body?.rev))));

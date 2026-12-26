@@ -4,3 +4,6 @@ data
 .git
 test
 docs
+dist
+packaging
+.github

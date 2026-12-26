@@ -7,7 +7,7 @@ Checked 26 December 2026. "Test" means an automated test in `test/tilewright.tes
 | Authentication | One owner password. Everything except the login page and its static files needs a session. Test |
 | API keys hidden | Kept on the server, never in the YAML or any response, bound to the address they were saved for. Not encrypted on disk. Test |
 | Database locked down | No database. Data files are written with owner-only permissions. Test |
-| HTTPS | Built in; plain HTTP only redirects. Test for proxy mode, browser check for built-in mode |
+| HTTPS | Built in; plain HTTP only redirects. Test for proxy mode, tests and a browser check for built-in mode |
 | Password hashing | scrypt, N=2^17, random salt, one at a time. Test |
 | Server-side validation | Every config save and hand edit goes through one strict schema. Test |
 | XSS | No innerHTML anywhere; strict Content Security Policy without unsafe-inline; link addresses must be http or https. Test |
@@ -24,9 +24,11 @@ Checked 26 December 2026. "Test" means an automated test in `test/tilewright.tes
 | Uploads | PNG, JPG and WebP only, checked by content, 8 MB each, 200 files. Test |
 | Prices verified on server | Not applicable |
 | Debug off in production | Errors show a plain message; stack traces go only to the server log |
-| Dependencies | `npm audit` found 0 vulnerabilities; all five packages in use and on their latest version |
+| Dependencies | `npm audit` found 0 vulnerabilities; all five packages that ship are in use. esbuild and postject are only used to build. CI fails on a high-severity finding |
 | Exposed files | Requests for config, keys, `.env` and path traversal are refused. Test |
 | Leaked secrets | None in the repository. `data/` and `.env` are ignored by git |
+
+**Executables:** built by GitHub Actions from this repository. They are not code-signed. The Linux service runs as its own user and can only write to its data folder.
 
 **Accepted risks:** `data/secrets.json` is readable to anyone with root on the machine or a copy of its backups.
 A signed-in owner can point tiles at any address on the network, which is the purpose; link-local and metadata addresses are refused.
