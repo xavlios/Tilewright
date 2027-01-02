@@ -35,7 +35,7 @@ check nzbget http://localhost:6789 me:pw
 check sabnzbd http://localhost:8085 "$(docker exec sabnzbd sed -n 's/^api_key = //p' /config/sabnzbd.ini)"
 check qbittorrent http://localhost:8080 "admin:$(docker logs qbittorrent 2>&1 | sed -n 's/.*temporary password.*: *//p' | tail -1)"
 curl -s -X POST localhost:13378/init -H 'Content-Type: application/json' -d '{"newRoot":{"username":"me","password":"pw"}}' >/dev/null
-check audiobookshelf http://localhost:13378 "$(curl -s -X POST localhost:13378/login -H 'Content-Type: application/json' -d '{"username":"me","password":"pw"}' | field .user.token)"
+check audiobookshelf http://localhost:13378 "$(curl -s -X POST localhost:13378/login -H 'Content-Type: application/json' -d '{"username":"me","password":"pw"}' | field '.user.accessToken ?? ""')"
 code=$(curl -s -X POST localhost:8123/api/onboarding/users -H 'Content-Type: application/json' -d '{"client_id":"http://localhost:8123/","name":"me","username":"me","password":"pw","language":"en"}' | field .auth_code)
 token=$(curl -s localhost:8123/auth/token -d "grant_type=authorization_code&code=$code&client_id=http://localhost:8123/" | field .access_token)
 check homeassistant http://localhost:8123 "$token"

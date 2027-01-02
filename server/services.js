@@ -78,7 +78,7 @@ const APPS = {
   async pihole(c) {
     const load = async head => {
       const d = await c.get('/api/stats/summary', head), b = await c.get('/api/dns/blocking', head);
-      return { stats: [stat('Queries', d.queries.total), stat('Blocked', d.queries.blocked), stat('Blocked', d.queries.percent_blocked, 'percent'), stat('On the list', d.gravity.domains_being_blocked)], rows: b.blocking === 'enabled' ? [] : [{ text: 'Blocking is off', state: 'warn' }] };
+      return { stats: [stat('Queries', d.queries.total), stat('Blocked', d.queries.blocked), stat('Share blocked', d.queries.percent_blocked, 'percent'), stat('On the list', d.gravity.domains_being_blocked)], rows: b.blocking === 'enabled' ? [] : [{ text: 'Blocking is off', state: 'warn' }] };
     };
     if (!c.key) return load({});
     return signedIn(`pihole ${c.url} ${c.key}`, async () => {
@@ -91,7 +91,7 @@ const APPS = {
   },
   async adguard(c) {
     const s = await c.get('/control/stats', basic(c.key)), { protection_enabled: on } = await c.get('/control/status', basic(c.key));
-    return { stats: [stat('Queries', s.num_dns_queries), stat('Blocked', s.num_blocked_filtering), stat('Blocked', percent(s.num_blocked_filtering, s.num_dns_queries), 'percent'), stat('Answer time', s.avg_processing_time * 1000, 'ms')], rows: on ? [] : [{ text: 'Protection is off', state: 'warn' }] };
+    return { stats: [stat('Queries', s.num_dns_queries), stat('Blocked', s.num_blocked_filtering), stat('Share blocked', percent(s.num_blocked_filtering, s.num_dns_queries), 'percent'), stat('Answer time', s.avg_processing_time * 1000, 'ms')], rows: on ? [] : [{ text: 'Protection is off', state: 'warn' }] };
   },
   async seerr(c) {
     const n = await c.get('/api/v1/request/count', { 'x-api-key': c.key });

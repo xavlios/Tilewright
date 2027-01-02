@@ -1,4 +1,4 @@
-# Security report, version 1.1.0
+# Security report, version 1.2.0
 
 Checked 26 December 2026. "Test" means an automated test in `test/tilewright.test.js` covers it.
 
@@ -31,6 +31,8 @@ Checked 26 December 2026. "Test" means an automated test in `test/tilewright.tes
 **Executables:** built by GitHub Actions from this repository. They are not code-signed. The Linux service runs as its own user and can only write to its data folder.
 
 **Outside services (new in 1.1.0):** Open-Meteo receives the place in a Weather tile and Finnhub receives the symbols in a Stocks tile. Calendar files are limited to 10 MB and two seconds of work for repeating events, redirects are checked at every hop, and event titles are shown as plain text.
+
+**Connected apps (new in 1.2.0):** tiles only read. Sign-in details go to the one address they were saved for, and sessions stay in memory. A refused key is not retried for 10 minutes, so a wrong password cannot lock the owner out of an app. SABnzbd and Tautulli only accept their key in the web address, so it may appear in those apps' own logs.
 
 **Accepted risks:** `data/secrets.json` is readable to anyone with root on the machine or a copy of its backups.
 A signed-in owner can point tiles at any address on the network, which is the purpose; link-local and metadata addresses are refused.

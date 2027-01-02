@@ -79,7 +79,7 @@ export const WIDGETS = {
     token: secret('Key'),
     detail: text('Details'),
     insecure } },
-  proxmox: { name: 'Proxmox guests', about: 'Your virtual machines and containers', w: 4, h: 4, refresh: 10, live: true, options: {
+  proxmox: { name: 'Proxmox guests', about: 'Your virtual machines and containers', w: 4, h: 4, title: 'Proxmox', refresh: 10, live: true, options: {
     url: url('Proxmox address', 'For example https://192.168.1.10:8006'),
     token: secret('Proxmox API token', 'user@realm!tokenid=secret, with the PVEAuditor role'),
     show: pick('Show', 'all', { all: 'All', running: 'Running only', stopped: 'Stopped only' }),

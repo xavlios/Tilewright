@@ -1,6 +1,6 @@
 {
   "name": "tilewright",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "A self-hosted home dashboard where every tile can be restyled by clicking it",
   "private": true,
   "type": "module",

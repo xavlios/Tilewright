@@ -110,7 +110,7 @@ export function addTile(type, extra = {}) {
   let spot;
   for (let y = 0; !spot; y++) for (let x = 0; x + w <= 12; x++) if (!hit(x, y)) { spot = { x, y }; break; }
   const id = `${type}-${Array.from(crypto.getRandomValues(new Uint8Array(4)), n => n.toString(16).padStart(2, '0')).join('')}`;
-  change(`add-${id}`, () => b.tiles.push({ id, type, ...(type === 'app' ? { title: 'New app' } : {}), ...spot, w, h: ht, ...extra }));
+  change(`add-${id}`, () => b.tiles.push({ id, type, ...(type === 'app' ? { title: 'New app' } : WIDGETS[type].title ? { title: WIDGETS[type].title } : {}), ...spot, w, h: ht, ...extra }));
   $(`.grid-stack-item[gs-id="${id}"]`)?.scrollIntoView({ block: 'nearest' });
   return id;
 }

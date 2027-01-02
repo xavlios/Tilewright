@@ -9,6 +9,7 @@ A self-hosted homelab dashboard you restyle by clicking. Drag tiles where you wa
 - **Click to restyle.** Change the color, transparency, blur, corners, border, text and icon of any tile and see it live. No CSS.
 - **Drag and resize**, with undo and redo, by mouse or keyboard.
 - **Live tiles** for apps with up/down status, weather, stocks, calendars, Plex, Jellyfin, Proxmox, Docker, system stats and any JSON API, plus clock, search and bookmarks.
+- **20 apps ready to connect,** including Sonarr, Radarr, qBittorrent, Pi-hole, AdGuard Home, Immich and Home Assistant.
 - **Themes.** Start from six, use your own background image, and save a look as a file to share.
 - **One readable config file.** Edit it in the browser or by hand. Your comments are kept.
 - **Private by default.** Password login, built-in HTTPS, and API keys that never reach the browser.
@@ -21,6 +22,10 @@ Click a tile to edit it:
 Weather, stocks and calendars:
 
 ![Tiles for the weather forecast, stock prices, upcoming events and a month calendar](docs/images/daily.png)
+
+Connected apps and Proxmox guests:
+
+![Tiles for Sonarr, Pi-hole, qBittorrent and a list of Proxmox virtual machines and containers](docs/images/apps.png)
 
 Or change the whole board at once:
 
@@ -86,7 +91,7 @@ boards:
     style: { bgColor: "#1a222e", bgPattern: scales }
     tiles:
       - id: plex
-        type: app            # app, weather, stocks, calendar, media, docker, system, clock, search, bookmarks, api
+        type: app            # app, service, proxmox, weather, stocks, calendar, media, docker, system, clock, search, bookmarks, api
         title: Plex
         x: 0                 # the board is 12 columns wide
         y: 0
@@ -97,6 +102,27 @@ boards:
 ```
 
 `shared/schema.js` lists every setting and its limits.
+
+## Connected apps
+
+Edit, then Add, then pick your app under "Connect an app". Enter its address and key, and press Save key. Each tile explains where to find the key.
+
+| App | Shows |
+|---|---|
+| Sonarr, Radarr, Lidarr | Queue with progress, missing items, releases this week |
+| Prowlarr, Bazarr | Indexer searches and grabs; missing subtitles |
+| qBittorrent, Transmission, SABnzbd, NZBGet | Downloads with progress, and speeds |
+| Pi-hole 6, AdGuard Home | Queries, blocked share, and a warning when blocking is off |
+| Seerr, Overseerr, Jellyseerr | Requests by state |
+| Tautulli | Who is watching Plex |
+| Immich, Paperless-ngx, Audiobookshelf, Nextcloud | Library and storage totals |
+| Home Assistant | People home, lights and switches, or up to 15 entities you choose |
+| Uptime Kuma | Every monitor on a published status page |
+| Speedtest Tracker | The latest result |
+
+Tiles only read; they cannot pause, delete or switch anything. If an app refuses a key, Tilewright waits 10 minutes before trying again, because some apps lock you out after a few wrong tries. Saving the key again tries at once.
+
+Your app isn't listed? The Custom API tile can show values from any JSON address.
 
 ## Weather, stocks and calendars
 
@@ -129,8 +155,11 @@ Existing `homepage.name`, `homepage.href` and `homepage.icon` labels work too.
 
 ## Proxmox
 
-"This machine" in the System tile means the machine Tilewright runs on. If that is a VM or container and you want the Proxmox host, choose "A Proxmox node" and add an API token:
-Datacenter > Permissions > API Tokens, then give the token the `PVEAuditor` role on `/`. Enter it as `user@realm!tokenid=secret`.
+The Proxmox guests tile lists your virtual machines and containers with their CPU and memory use. The System tile can show the host itself. Both need an API token.
+
+"This machine" in the System tile means the machine Tilewright runs on. If that is a VM or container and you want the Proxmox host, choose "A Proxmox node" in its settings.
+
+Create one under Datacenter > Permissions > API Tokens, then give it the `PVEAuditor` role on `/` (Permissions > Add > API Token Permission). Enter it as `user@realm!tokenid=secret`.
 
 ## Settings
 
@@ -164,4 +193,4 @@ Icons come from the [dashboard-icons](https://github.com/homarr-labs/dashboard-i
 ## Builds
 
 Every push to `main` tests Tilewright and builds the Windows and Linux programs; they are under the run's Artifacts on the Actions tab.
-Publishing a release attaches both to it. `npm test` runs the tests, and `npm run build` builds for the system you are on.
+Publishing a release attaches both to it. A separate Real apps run checks the connected-app tiles against real copies of 13 of them. `npm test` runs the tests, and `npm run build` builds for the system you are on.
