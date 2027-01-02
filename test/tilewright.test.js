@@ -6,11 +6,12 @@ import path from 'node:path';
 import http from 'node:http';
 import https from 'node:https';
 import { X509Certificate } from 'node:crypto';
-import { validate } from '../shared/schema.js';
+import { validate, SERVICES } from '../shared/schema.js';
 import { ConfigStore } from '../server/config.js';
 import { request } from '../server/request.js';
 import { selfSigned } from '../server/cert.js';
 import { parseCalendar } from '../server/calendar.js';
+import { service } from '../server/services.js';
 import { pluck } from '../server/widgets.js';
 import { createApp } from '../server/app.js';
 
@@ -262,4 +263,71 @@ test('weather, stocks and calendar tiles', async () => {
   const c = await get('c'); assert.equal(c.events[0].title, '<b>Now</b>'); assert.equal(c.events[0].calendar, 'Mine'); assert.deepEqual(c.problems, ['Other needs its link']);
   for (const p of ['/api/config', '/api/config/text', '/api/data/c']) assert.ok(!(await t.call('GET', p)).text.includes('/redirect'), p);
   const kept = createApp({ dataDir: t.dir }); assert.ok(kept); assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(t.dir, 'secrets.json')))).sort(), ['c.one', 's']); // restart keeps them
+});
+
+test('every connected app is read correctly and sends its key the right way', async () => {
+  const inDays = n => new Date(Date.now() + n * 86400_000).toISOString(), basicOk = q => q.headers.authorization === `Basic ${Buffer.from('me:pa:ss').toString('base64')}`, bearer = q => q.headers.authorization === 'Bearer KEY', x = q => q.headers['x-api-key'] === 'KEY';
+  const arr = (v, soon) => ({ [`/api/${v}/queue`]: { totalRecords: 1, records: [{ title: 'Q', size: 100, sizeleft: 25, trackedDownloadStatus: 'warning' }] }, [`/api/${v}/wanted/missing`]: { totalRecords: 7 }, [`/api/${v}/calendar`]: [soon] });
+  // app: [key, is the request signed correctly, answers by path, first stat, first row, extra options]
+  const cases = {
+    sonarr: ['KEY', x, arr('v3', { series: { title: 'S' }, seasonNumber: 2, episodeNumber: 3, airDateUtc: inDays(1) }), ['In queue', 1], { text: 'Q', progress: 75, state: 'warn' }],
+    radarr: ['KEY', x, arr('v3', { title: 'M', inCinemas: inDays(-90), digitalRelease: inDays(2) }), ['In queue', 1], { text: 'Q', progress: 75, state: 'warn' }],
+    lidarr: ['KEY', x, arr('v1', { title: 'A', artist: { artistName: 'B' }, releaseDate: inDays(1) }), ['In queue', 1], { text: 'Q', progress: 75, state: 'warn' }],
+    prowlarr: ['KEY', x, { '/api/v1/indexer': [{ enable: true }, { enable: false }], '/api/v1/indexerstats': { indexers: [{ numberOfQueries: 5 }] } }, ['Indexers', 1]],
+    bazarr: ['KEY', x, { '/api/movies/wanted': { total: 3 }, '/api/episodes/wanted': { total: 4 } }, ['Movies missing subtitles', 3]],
+    qbittorrent: ['me:pa:ss', q => q.url === '/api/v2/auth/login' || q.headers.cookie === 'SID=abc', { '/api/v2/auth/login': (q, s, body) => { assert.equal(body, 'username=me&password=pa%3Ass'); s.setHeader('set-cookie', 'SID=abc; HttpOnly'); return 'Ok.'; }, '/api/v2/transfer/info': { dl_info_speed: 9, up_info_speed: 1 }, '/api/v2/torrents/info': [{ name: 'T', progress: 0.5 }] }, ['Downloading', 1], { text: 'T', progress: 50 }],
+    transmission: ['me:pa:ss', basicOk, { '/transmission/rpc': (q, s) => { if (q.headers['x-transmission-session-id'] !== 'tok') { s.statusCode = 409; s.setHeader('x-transmission-session-id', 'tok'); return ''; } return { arguments: { torrents: [{ name: 'T', percentDone: 0.25, status: 4, rateDownload: 5, rateUpload: 0 }, { name: 'U', percentDone: 1, status: 6, rateDownload: 0, rateUpload: 2 }] } }; } }, ['Downloading', 1], { text: 'T', progress: 25 }],
+    sabnzbd: ['KEY', q => q.url.includes('apikey=KEY'), { '/api': { queue: { noofslots: 1, kbpersec: '10.0', timeleft: '0:01:00', slots: [{ filename: 'F', percentage: '40' }] } } }, ['In queue', 1], { text: 'F', progress: 40 }],
+    nzbget: ['me:pa:ss', basicOk, { '/jsonrpc/status': { result: { DownloadRate: 1, RemainingSizeMB: 2 } }, '/jsonrpc/listgroups': { result: [{ NZBName: 'N', FileSizeMB: 10, RemainingSizeMB: 5 }] } }, ['In queue', 1], { text: 'N', progress: 50 }],
+    pihole: ['KEY', q => q.url === '/api/auth' || q.headers['x-ftl-sid'] === 'sid', { '/api/auth': (q, s, body) => ({ session: { valid: JSON.parse(body).password === 'KEY', sid: 'sid' } }), '/api/stats/summary': { queries: { total: 10, blocked: 2, percent_blocked: 20 }, gravity: { domains_being_blocked: 99 } }, '/api/dns/blocking': { blocking: 'disabled' } }, ['Queries', 10], { text: 'Blocking is off', state: 'warn' }],
+    adguard: ['me:pa:ss', basicOk, { '/control/stats': { num_dns_queries: 10, num_blocked_filtering: 2, avg_processing_time: 0.01 }, '/control/status': { protection_enabled: true } }, ['Queries', 10]],
+    seerr: ['KEY', x, { '/api/v1/request/count': { pending: 2, approved: 1, processing: 0, available: 5 } }, ['Waiting', 2]],
+    tautulli: ['KEY', q => q.url.includes('apikey=KEY'), { '/api/v2': { response: { result: 'success', data: { stream_count: '1', total_bandwidth: 8000, sessions: [{ full_title: 'F', friendly_name: 'X', state: 'paused', progress_percent: '30' }] } } } }, ['Watching', 1], { text: 'F', note: 'X, paused', progress: 30 }],
+    immich: ['KEY', x, { '/api/server/statistics': { photos: 5, videos: 1, usage: 100 } }, ['Photos', 5]],
+    homeassistant: ['KEY', bearer, { '/api/template': '[1, 2, 3]' }, ['People home', 1]],
+    uptimekuma: ['', () => true, { '/api/status-page/home': { publicGroupList: [{ monitorList: [{ id: 1, name: 'A' }, { id: 2, name: 'B' }] }] }, '/api/status-page/heartbeat/home': { heartbeatList: { 1: [{ status: 0 }, { status: 1 }], 2: [{ status: 0 }] }, uptimeList: { '1_24': 0.999 } } }, ['Up', 1], { text: 'B', note: 'Down', state: 'down' }, { detail: 'home' }],
+    paperless: ['KEY', q => q.headers.authorization === 'Token KEY', { '/api/statistics/': { documents_total: 8, documents_inbox: 1 } }, ['Documents', 8]],
+    audiobookshelf: ['KEY', bearer, { '/api/libraries': { libraries: [{ id: 'l1', name: 'Books' }] }, '/api/libraries/l1/stats': { totalItems: 12 } }, ['Books', 12]],
+    nextcloud: ['KEY', q => q.headers['nc-token'] === 'KEY', { '/ocs/v2.php/apps/serverinfo/api/v1/info': { ocs: { data: { nextcloud: { storage: { num_files: 6 }, system: { freespace: 7 } }, activeUsers: { last24hours: 1 } } } } }, ['Files', 6]],
+    speedtest: ['KEY', bearer, { '/api/v1/results/latest': { data: { download: 1000, upload: 500, ping: 9.5 } } }, ['Down', 8000]],
+  };
+  assert.deepEqual(Object.keys(cases).sort(), Object.keys(SERVICES).sort());
+  for (const [name, [key, signed, answers, firstStat, firstRow, extra]] of Object.entries(cases)) {
+    let wrong = 0;
+    const base = await listen((q, s) => { let body = ''; q.on('data', d => { body += d; }); q.on('end', () => {
+      if (!signed(q)) { wrong++; s.statusCode = 401; return s.end('{}'); }
+      const a = answers[q.url.split('?')[0]]; if (a === undefined) { s.statusCode = 404; return s.end(); }
+      const v = typeof a === 'function' ? a(q, s, body) : a; s.end(typeof v === 'string' ? v : JSON.stringify(v)); }); });
+    const d = await service({ service: name, url: `${base}/`, detail: '', insecure: false, ...extra }, key).catch(e => assert.fail(`${name}: ${e.message}`));
+    assert.deepEqual([d.stats[0].label, d.stats[0].value], firstStat, name); if (firstRow) assert.deepEqual(d.rows[0], firstRow, name); assert.equal(wrong, 0, name);
+  }
+});
+
+test('a refused key is not tried again until it changes', async () => {
+  let tries = 0; const base = await listen((q, s) => { tries++; if (q.headers['x-api-key'] !== 'RIGHT') s.statusCode = 401; s.end(JSON.stringify({ pending: 1 })); });
+  const t = await boot(); await t.signIn();
+  await t.save(cfg(tile({ id: 'sv', type: 'service', options: { service: 'seerr', url: base } })));
+  assert.match((await t.call('GET', '/api/data/sv')).json.error, /Add its key/);
+  await t.call('PUT', '/api/secret/sv', { value: 'WRONG' });
+  for (let i = 0; i < 3; i++) assert.match((await t.call('GET', '/api/data/sv')).json.error, /refused/);
+  assert.equal(tries, 1);
+  await t.call('PUT', '/api/secret/sv', { value: 'RIGHT' });
+  assert.equal((await t.call('GET', '/api/data/sv')).json.stats[0].value, 1);
+});
+
+test('an expired session signs in again, and a wrong app gives a clear message', async () => {
+  let logins = 0, sid = '';
+  const base = await listen((q, s) => { q.resume(); if (q.url === '/api/auth') { sid = `s${++logins}`; return s.end(JSON.stringify({ session: { valid: true, sid } })); } if (q.headers['x-ftl-sid'] !== sid) { s.statusCode = 401; return s.end('{}'); } s.end(JSON.stringify(q.url.includes('blocking') ? { blocking: 'enabled' } : { queries: { total: 1, blocked: 0, percent_blocked: 0 }, gravity: {} })); });
+  const o = { service: 'pihole', url: base, detail: '' };
+  await service(o, 'K'); await service(o, 'K'); assert.equal(logins, 1);
+  sid = 'gone'; await service(o, 'K'); assert.equal(logins, 2);
+  const other = await listen((q, s) => s.end('{"hello":1}')); await assert.rejects(service({ service: 'sonarr', url: other, detail: '' }, 'K'), /does not understand/);
+});
+
+test('Proxmox guests', async () => {
+  const pve = await listen((q, s) => { assert.equal(q.url, '/api2/json/cluster/resources?type=vm'); assert.equal(q.headers.authorization, 'PVEAPIToken=u@pam!t=1');
+    s.end(JSON.stringify({ data: [{ vmid: 101, name: 'web', type: 'lxc', node: 'pve', status: 'stopped' }, { vmid: 100, name: 'nas', type: 'qemu', node: 'pve', status: 'running', cpu: 0.126, mem: 1, maxmem: 4 }, { vmid: 900, name: 'base', type: 'qemu', template: 1, status: 'stopped' }] })); });
+  const t = await boot(); await t.signIn(); await t.save(cfg(tile({ id: 'pg', type: 'proxmox', options: { url: pve } }))); await t.call('PUT', '/api/secret/pg', { value: 'u@pam!t=1' });
+  const d = (await t.call('GET', '/api/data/pg')).json;
+  assert.deepEqual([d.running, d.stopped], [1, 1]); assert.deepEqual(d.list[0], { id: 100, name: 'nas', kind: 'VM', node: 'pve', state: 'running', cpu: 13, mem: 25 });
 });

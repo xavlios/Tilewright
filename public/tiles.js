@@ -1,5 +1,5 @@
 import { h, svgUse } from './dom.js';
-import { WIDGETS, ENGINES, UPLOAD, optionsOf } from '/shared/schema.js';
+import { WIDGETS, SERVICES, ENGINES, UPLOAD, optionsOf } from '/shared/schema.js';
 
 const size = n => { const u = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']; let i = 0; while (n >= 1024 && i < 5) { n /= 1024; i++; } return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`; };
 const age = s => { const d = Math.floor(s / 86400), hr = Math.floor(s % 86400 / 3600); return d ? `${d}d ${hr}h` : hr ? `${hr}h ${Math.floor(s % 3600 / 60)}m` : `${Math.floor(s / 60)}m`; };
@@ -47,7 +47,30 @@ function month(events) {
     Array.from({ length: lead }, () => h('div')), Array.from({ length: last }, (_, i) => cell(i + 1)));
 }
 
+const number = (v, as) => {
+  if (typeof v !== 'number') return String(v);
+  if (as === 'bytes') return size(v);
+  if (as === 'rate') return `${size(v)}/s`;
+  if (as === 'bits') return v >= 1e9 ? `${(v / 1e9).toFixed(1)} Gbps` : `${Math.round(v / 1e6)} Mbps`;
+  if (as === 'percent') return `${v.toFixed(v < 10 && v % 1 ? 1 : 0)}%`;
+  if (as === 'ms') return `${v.toFixed(v < 10 ? 1 : 0)} ms`;
+  return v >= 1e6 ? v.toLocaleString(undefined, { notation: 'compact', maximumFractionDigits: 1 }) : v.toLocaleString();
+};
+
 const draw = {
+  service(t, o, d) {
+    if (!d) return waiting();
+    return [d.stats.length > 0 && h('div', { class: 'counts' }, d.stats.map(s => h('div', {}, h('b', {}, number(s.value, s.as)), h('span', {}, s.label)))),
+      d.rows.length > 0 && h('ul', { class: 'list' }, d.rows.map(r => h('li', { title: r.text }, r.state && h('span', { class: `dot ${r.state}` }), h('span', { class: 'grow' }, r.text),
+        (r.note || r.date) && h('span', { class: 'dim' }, r.note ?? new Date(r.date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })), r.progress !== undefined && [h('span', { class: 'dim' }, `${r.progress}%`), bar(r.progress)])))];
+  },
+  proxmox(t, o, d) {
+    if (!d) return waiting();
+    if (!d.running && !d.stopped) return note('Nothing is visible to this token. Give it the PVEAuditor role on /');
+    return [h('p', { class: 'lead' }, `${d.running} running${d.stopped ? `, ${d.stopped} stopped` : ''}`),
+      h('ul', { class: 'list' }, d.list.map(g => h('li', { title: `${g.kind} ${g.id} on ${g.node}` }, h('span', { class: `dot ${g.state === 'running' ? 'up' : 'down'}` }), h('span', { class: 'grow' }, g.name),
+        h('span', { class: 'dim' }, g.state === 'running' ? `CPU ${g.cpu}%, memory ${g.mem}%` : g.state))))];
+  },
   weather(t, o, d) {
     if (!d) return waiting();
     const now = sky(d.now.code, d.now.day);
@@ -130,6 +153,6 @@ export function renderTile(t, data) {
   const o = optionsOf(t);
   let body = data?.error ? note(data.error) : null;
   try { body ??= draw[t.type](t, o, data); } catch (e) { console.error(e); body = note('This tile could not be drawn'); }
-  return h('div', { class: `body ${t.type}-body` }, t.type !== 'app' && t.title && h('h2', {}, t.title), body);
+  return h('div', { class: `body ${t.type}-body` }, t.type !== 'app' && t.title && h('h2', {}, t.type === 'service' ? link(o.url, true, { class: 'head' }, icon(SERVICES[o.service].icon, t.title), t.title) : t.title), body);
 }
 export const nameOf = t => t.title || WIDGETS[t.type].name;

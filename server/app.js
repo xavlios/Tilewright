@@ -8,7 +8,7 @@ import { ConfigStore, fail } from './config.js';
 import { Auth, Secrets, SESSION_MS } from './auth.js';
 import { Icons } from './icons.js';
 import { FILES, serve } from './assets.js';
-import { tileData, discover } from './widgets.js';
+import { tileData, discover, forget } from './widgets.js';
 import { optionsOf, isHttpUrl, WIDGETS } from '../shared/schema.js';
 
 const COOKIE = '__Host-tilewright';
@@ -116,6 +116,7 @@ export function createApp({ dataDir, dockerApi = '', proxy = '', hsts = false, l
     if (typeof v !== 'string' || v.length > 2000 || /[\r\n\0]/.test(v)) throw fail(400, 'That key is not valid');
     if (v && !url) throw fail(400, 'Add the address before the key');
     secrets.set(t.id, v.trim(), url);
+    forget(t.id);
     log(v ? 'key-saved' : 'key-removed', req);
     res.json({ keys: Object.keys(secrets.load()) });
   });

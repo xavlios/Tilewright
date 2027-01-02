@@ -1,0 +1,25 @@
+name: Real apps
+
+# Checks the connected-app tiles against real copies of the apps. Separate from Build, so an outside change never blocks a release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [server/services.js, server/request.js, scripts/live-apps.sh, .github/workflows/real-apps.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: ./scripts/live-apps.sh

@@ -1,6 +1,6 @@
 import { h, api, toast, $ } from './dom.js';
 import { S, board, tileOf, selectedTile, change, select, addTile, flush, load, refresh } from './main.js';
-import { WIDGETS, TILE_STYLE, BOARD_STYLE, checkFields, optionsOf, isHttpUrl } from '/shared/schema.js';
+import { WIDGETS, SERVICES, TILE_STYLE, BOARD_STYLE, checkFields, optionsOf, isHttpUrl } from '/shared/schema.js';
 import { boardStyle, tileLook, THEMES } from './look.js';
 import { iconUrl, nameOf } from './tiles.js';
 
@@ -88,7 +88,10 @@ function setter(id, group) {
 }
 
 // Hide options that do not apply to the current choice.
-const hidden = (t, o, k) => (t.type === 'system' && o.source === 'local' && k !== 'source') || (t.type === 'app' && k === 'ping' && !o.status) || (t.type === 'calendar' && k === 'days' && o.view === 'month');
+const hidden = (t, o, k) => (t.type === 'system' && o.source === 'local' && k !== 'source') || (t.type === 'app' && k === 'ping' && !o.status) || (t.type === 'calendar' && k === 'days' && o.view === 'month')
+  || (t.type === 'service' && ((k === 'token' && !SERVICES[o.service].key) || (k === 'detail' && !SERVICES[o.service].detail)));
+// A connected app explains its own key and details.
+const worded = (t, o, k, f) => { const s = t.type === 'service' && SERVICES[o.service]; return s && k === 'token' ? { ...f, hint: s.key } : s && k === 'detail' ? { ...f, label: s.detail[0], hint: s.detail[1] } : f; };
 
 function tilePanel(t) {
   const def = WIDGETS[t.type], o = optionsOf(t), setOpt = setter(t.id, 'options'), setLook = setter(t.id, 'style'), look = { ...boardStyle(board()), ...tileLook(t.style) };
@@ -100,7 +103,7 @@ function tilePanel(t) {
   return [
     h('div', { class: 'panel-head' }, h('h2', {}, def.name), button('Back', () => select(''))),
     field('title', { type: 'text', label: t.type === 'app' ? 'Name' : 'Heading' }, t.title ?? '', v => change(`${t.id}-title`, () => { const x = tileOf(t.id); if (v) x.title = v.slice(0, 80); else delete x.title; }, { panel: false })),
-    Object.entries(def.options).filter(([k]) => !hidden(t, o, k)).map(([k, f]) => f.type === 'secret' ? secretField(t, f) : field(k, f, o[k], (v, r) => setOpt(k, v, r || f.type === 'select' || (t.type === 'app' && k === 'status')), { tile: t })),
+    Object.entries(def.options).filter(([k]) => !hidden(t, o, k)).map(([k, f]) => [k, worded(t, o, k, f)]).map(([k, f]) => f.type === 'secret' ? secretField(t, f) : field(k, f, o[k], (v, r) => setOpt(k, v, r || f.type === 'select' || (t.type === 'app' && k === 'status')), { tile: t })),
     h('h3', {}, 'Look'),
     Object.entries(TILE_STYLE).map(([k, f]) => field(k, f, look[k], (v, r) => setLook(k, v, r), { overridden: t.style?.[k] !== undefined })),
     h('div', { class: 'buttons' }, t.style && button('Use this look on every tile', useEverywhere), t.style && button('Clear this look', () => change('clear', () => { delete tileOf(t.id).style; }))),
@@ -123,7 +126,8 @@ function addTab() {
         : [h('p', { class: 'hint' }, 'No containers with a web address were found.')]));
     } catch (e) { found.replaceChildren(h('p', { class: 'hint error' }, e.message)); }
   };
-  return [Object.entries(WIDGETS).filter(([k]) => k !== 'docker' || S.docker).map(([k, w]) => h('button', { type: 'button', class: 'choice', onclick: () => select(addTile(k)) }, h('b', {}, w.name), h('span', {}, w.about))),
+  return [Object.entries(WIDGETS).filter(([k]) => k !== 'service' && (k !== 'docker' || S.docker)).map(([k, w]) => h('button', { type: 'button', class: 'choice', onclick: () => select(addTile(k)) }, h('b', {}, w.name), h('span', {}, w.about))),
+    h('h3', {}, 'Connect an app'), h('div', { class: 'apps' }, Object.entries(SERVICES).map(([k, s]) => h('button', { type: 'button', onclick: () => select(addTile('service', { title: s.name.split(',')[0], options: { service: k } })) }, h('img', { src: iconUrl(s.icon), alt: '', loading: 'lazy' }), h('span', {}, s.name.split(',')[0])))),
     S.docker && [h('h3', {}, 'From Docker'), h('p', { class: 'hint' }, 'Makes app tiles from containers that publish a port or have a tilewright.url label.'), button('Find containers', scan), found]];
 }
 

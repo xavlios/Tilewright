@@ -29,7 +29,7 @@ const REASONS = {
 };
 
 // Redirects are returned, not followed, so a key is never forwarded to another host.
-export function request(url, { headers = {}, insecure = false, timeout = 6000, max = 3_000_000, headOnly = false } = {}) {
+export function request(url, { headers = {}, insecure = false, timeout = 6000, max = 3_000_000, headOnly = false, method = 'GET', body } = {}) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const host = u.hostname.replace(/^\[|\]$/g, '');
@@ -39,15 +39,16 @@ export function request(url, { headers = {}, insecure = false, timeout = 6000, m
     let req;
     const timer = setTimeout(() => req.destroy(Object.assign(new Error(), { code: 'ETIMEDOUT' })), timeout);
     try {
-      req = (u.protocol === 'https:' ? https : http).get(u, { lookup, headers: { 'user-agent': 'Tilewright', ...headers }, rejectUnauthorized: !insecure }, res => {
+      req = (u.protocol === 'https:' ? https : http).request(u, { method, lookup, headers: { 'user-agent': 'Tilewright', ...headers }, rejectUnauthorized: !insecure }, res => {
         const ms = Math.round(performance.now() - started);
         if (headOnly) { clearTimeout(timer); res.destroy(); return resolve({ status: res.statusCode, ms }); }
         const chunks = []; let size = 0;
         res.on('data', c => { size += c.length; if (size > max) res.destroy(fail(502, 'The answer was too large')); else chunks.push(c); });
         res.on('error', bad);
-        res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, ms, location: res.headers.location, body: Buffer.concat(chunks) }); });
+        res.on('end', () => { clearTimeout(timer); resolve({ status: res.statusCode, ms, location: res.headers.location, headers: res.headers, body: Buffer.concat(chunks) }); });
       });
       req.on('error', bad);
+      req.end(body);
     } catch { bad(fail(400, 'The key contains characters that cannot be sent')); }
   });
 }
@@ -61,7 +62,8 @@ export async function getText(url, opts, hops = 3) {
 
 export async function getJson(url, opts) {
   const r = await request(url, { ...opts, headers: { accept: 'application/json', ...opts?.headers } });
-  if (r.status === 401 || r.status === 403) throw fail(502, 'The key was refused');
+  if (r.status === 401 || r.status === 403) throw Object.assign(fail(502, 'The key was refused. Correct it in the tile settings'), { refused: true });
+  if (r.status >= 300 && r.status < 400) throw fail(502, `It sends visitors to another address (${r.status}). Use that address instead`);
   if (r.status >= 300) throw fail(502, `It answered with an error (${r.status})`);
   try { return JSON.parse(r.body); } catch { throw fail(502, 'The answer was not JSON'); }
 }

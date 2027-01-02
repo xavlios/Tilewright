@@ -38,6 +38,28 @@ export const ENGINES = {
   startpage: ['Startpage', 'https://www.startpage.com/do/search?q='],
 };
 
+// Apps with a ready-made tile. `key` is the hint for its key; without one the app needs no key.
+const arrKey = 'In the app: Settings, General, API Key.';
+export const SERVICES = {
+  sonarr: { name: 'Sonarr', icon: 'sonarr', key: arrKey }, radarr: { name: 'Radarr', icon: 'radarr', key: arrKey }, lidarr: { name: 'Lidarr', icon: 'lidarr', key: arrKey },
+  prowlarr: { name: 'Prowlarr', icon: 'prowlarr', key: arrKey }, bazarr: { name: 'Bazarr', icon: 'bazarr', key: arrKey },
+  qbittorrent: { name: 'qBittorrent', icon: 'qbittorrent', key: 'Your sign-in as username:password, or an API key. Leave empty if it lets this machine in without one.', optional: true },
+  transmission: { name: 'Transmission', icon: 'transmission', key: 'Your sign-in as username:password. Leave empty if it has none.', optional: true },
+  sabnzbd: { name: 'SABnzbd', icon: 'sabnzbd', key: 'In SABnzbd: Config, General, API Key.' },
+  nzbget: { name: 'NZBGet', icon: 'nzbget', key: 'Your sign-in as username:password.' },
+  pihole: { name: 'Pi-hole', icon: 'pi-hole', key: 'An app password from Settings, Web interface / API. Needs Pi-hole 6. Leave empty if it has no password.', optional: true },
+  adguard: { name: 'AdGuard Home', icon: 'adguard-home', key: 'Your sign-in as username:password. Leave empty if it has none.', optional: true },
+  seerr: { name: 'Seerr, Overseerr or Jellyseerr', icon: 'overseerr', key: 'In the app: Settings, General, API Key.' },
+  tautulli: { name: 'Tautulli', icon: 'tautulli', key: 'In Tautulli: Settings, Web Interface, API key.' },
+  immich: { name: 'Immich', icon: 'immich', key: 'Made by an admin under Account Settings, API Keys.' },
+  homeassistant: { name: 'Home Assistant', icon: 'home-assistant', key: 'A long-lived access token from your profile, Security.', detail: ['Entities', 'Up to 15, separated by commas, for example sensor.outdoor_temperature. Empty shows people, lights and switches.'] },
+  uptimekuma: { name: 'Uptime Kuma', icon: 'uptime-kuma', detail: ['Status page', 'The part after /status/ in its address. The page must be published.'] },
+  paperless: { name: 'Paperless-ngx', icon: 'paperless-ngx', key: 'A token from your profile.' },
+  audiobookshelf: { name: 'Audiobookshelf', icon: 'audiobookshelf', key: 'In Audiobookshelf: Settings, API Keys.' },
+  nextcloud: { name: 'Nextcloud', icon: 'nextcloud', key: 'The serverinfo token. Set one with: occ config:app:set serverinfo token --value yourtoken' },
+  speedtest: { name: 'Speedtest Tracker', icon: 'speedtest-tracker', key: 'In the app: API Tokens, with permission to read results.' },
+};
+
 export const WIDGETS = {
   app: { name: 'App', about: 'A link with an icon and up/down status', w: 2, h: 2, refresh: 30, live: true, options: {
     url: url('Address'),
@@ -50,6 +72,17 @@ export const WIDGETS = {
     server: pick('Server', 'plex', { plex: 'Plex', jellyfin: 'Jellyfin' }),
     url: url('Address', 'For example http://192.168.1.20:32400'),
     token: secret('API key', 'Plex: your X-Plex-Token. Jellyfin: Dashboard, then API Keys.'),
+    insecure } },
+  service: { name: 'Connected app', about: 'Live numbers from an app you run', w: 4, h: 2, refresh: 15, live: true, options: {
+    service: pick('App', 'sonarr', Object.fromEntries(Object.entries(SERVICES).map(([k, s]) => [k, s.name]))),
+    url: url('Address', 'What you type to open it, for example http://192.168.1.20:8989'),
+    token: secret('Key'),
+    detail: text('Details'),
+    insecure } },
+  proxmox: { name: 'Proxmox guests', about: 'Your virtual machines and containers', w: 4, h: 4, refresh: 10, live: true, options: {
+    url: url('Proxmox address', 'For example https://192.168.1.10:8006'),
+    token: secret('Proxmox API token', 'user@realm!tokenid=secret, with the PVEAuditor role'),
+    show: pick('Show', 'all', { all: 'All', running: 'Running only', stopped: 'Stopped only' }),
     insecure } },
   docker: { name: 'Docker', about: 'Containers and their state', w: 4, h: 3, refresh: 10, live: true, options: {
     show: pick('Show', 'all', { all: 'All containers', running: 'Running only', stopped: 'Stopped only' }) } },

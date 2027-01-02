@@ -1,12 +1,14 @@
 import os from 'node:os';
 import fs from 'node:fs';
 import { request, getJson, getText } from './request.js';
+import { service } from './services.js';
 import { parseCalendar } from './calendar.js';
 import { fail } from './config.js';
-import { optionsOf, isHttpUrl, WIDGETS } from '../shared/schema.js';
+import { optionsOf, isHttpUrl, WIDGETS, SERVICES } from '../shared/schema.js';
 
 const need = (v, what) => { if (!v) throw fail(400, `Add ${what} in the tile settings`); return v; };
 const join = (base, p) => base.replace(/\/+$/, '') + p;
+const needKey = (o, key) => (SERVICES[o.service].optional ? key : need(key, 'its key'));
 const pct = (a, b) => (b > 0 && a >= 0 ? Math.min(100, Math.round(a / b * 100)) : 0);
 
 async function app(o) {
@@ -165,8 +167,19 @@ async function calendar(o, key, { secrets }, id) {
   return { events: events.slice(0, 1000).map(({ at, ...e }) => e), problems };
 }
 
-const FETCHERS = { app, media, docker, system, api, weather, stocks, calendar };
+// Virtual machines and containers on every node the token can see.
+async function proxmox(o, key) {
+  need(o.url, 'the Proxmox address'); need(key, 'a Proxmox API token');
+  const { data } = await getJson(join(o.url, '/api2/json/cluster/resources?type=vm'), { insecure: o.insecure, headers: { authorization: `PVEAPIToken=${key}` } });
+  const all = (data ?? []).filter(g => !g.template).map(g => ({ id: g.vmid, name: g.name ?? `${g.vmid}`, kind: g.type === 'lxc' ? 'Container' : 'VM', node: g.node, state: g.status, cpu: Math.round((g.cpu ?? 0) * 100), mem: pct(g.mem, g.maxmem) }))
+    .sort((a, b) => (b.state === 'running') - (a.state === 'running') || a.name.localeCompare(b.name));
+  const running = all.filter(g => g.state === 'running');
+  return { running: running.length, stopped: all.length - running.length, list: o.show === 'running' ? running : o.show === 'stopped' ? all.filter(g => g.state !== 'running') : all };
+}
+
+const FETCHERS = { proxmox, service: (o, key) => service({ ...o, url: need(o.url, 'an address') }, SERVICES[o.service].key ? needKey(o, key) : ''), app, media, docker, system, api, weather, stocks, calendar };
 const cache = new Map();
+export const forget = id => cache.delete(id);
 
 export async function tileData(tile, ctx) {
   const run = FETCHERS[tile.type];
@@ -181,7 +194,8 @@ export async function tileData(tile, ctx) {
   if (cache.size > 500) cache.clear();
   // Outside services are asked once per refresh however many screens are open; failures are retried soon.
   const entry = { sig, at: Date.now(), promise, keep: Math.max(4000, WIDGETS[tile.type].refresh >= 60 ? WIDGETS[tile.type].refresh * 1000 - 2000 : 0) };
-  promise.catch(() => { entry.keep = 4000; });
+  // A refused key waits: several apps lock an address out after a few wrong tries. Changing or re-saving the key tries at once.
+  promise.catch(e => { entry.keep = e.refused ? 600_000 : 4000; });
   cache.set(tile.id, entry);
   return promise;
 }

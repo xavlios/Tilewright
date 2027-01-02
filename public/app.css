@@ -94,6 +94,13 @@ main { padding: 4px 14px 40px; isolation: isolate; }
 .day { min-height: 0; overflow: hidden; border-radius: 6px; padding-top: 2px; } .day.today span { display: inline-block; min-width: 1.75em; border-radius: 1em; background: var(--accent); color: var(--tile); font-weight: 700; }
 .day div { display: flex; justify-content: center; gap: 3px; margin-top: 2px; } .day i { width: 6px; height: 6px; border-radius: 50%; background: var(--c); }
 
+.head { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; } .head .icon, .head .letter { width: 1.5em; height: 1.5em; font-size: 1em; } .head .letter { font-size: .8em; }
+.head:hover { color: var(--accent); }
+.service-body .counts { margin: auto 0; } .service-body .counts:has(+ .list) { margin: 0; }
+.list .dot { align-self: center; }
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+.apps button { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; font-size: 12.5px; line-height: 1.25; border-color: var(--p-line); overflow-wrap: anywhere; } .apps img { width: 30px; height: 30px; object-fit: contain; }
+
 .editing main { padding-right: 354px; }
 .editing .grid-stack-item { cursor: grab; }
 .editing .grid-stack-item > .grid-stack-item-content { outline: 1px dashed color-mix(in srgb, var(--text) 35%, transparent); outline-offset: -1px; }
